@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>復習スケジュール</title>
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="復習">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root{
+    --blue:#2563eb; --blue-dark:#1d4ed8; --bg:#f6f7fb; --card:#fff;
+    --ink:#1f2430; --sub:#6b7280; --line:#e5e7eb; --red:#dc2626;
+    --orange:#ea580c; --green:#16a34a; --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html{font-size:16px}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  .wrap{max-width:720px; margin:0 auto; padding:16px 14px 24px}
+  header{display:flex; align-items:center; gap:8px; margin:4px 0 14px}
+  header h1{font-size:1.35rem; margin:0; flex:1}
+  .today-label{color:var(--sub); font-size:.9rem}
+  section{background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:14px; margin-bottom:14px}
+  section h2{font-size:1.05rem; margin:0 0 10px; display:flex; align-items:center; gap:8px}
+  .count{background:var(--blue); color:#fff; border-radius:999px; font-size:.8rem;
+    min-width:26px; height:26px; display:inline-flex; align-items:center; justify-content:center; padding:0 8px}
+  .count.zero{background:#d1d5db}
+  .empty{color:var(--sub); padding:10px 2px; margin:0}
+  button{font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line);
+    background:#fff; color:var(--ink); min-height:48px; padding:10px 14px}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; width:100%}
+  button.primary:disabled{opacity:.55}
+  button.small{min-height:44px; padding:8px 12px; font-size:.92rem}
+  button.danger{color:var(--red); border-color:#fecaca}
+  button.ghost{border:none; background:none; color:var(--blue); min-height:44px}
+  input[type="text"],input[type="email"],input[type="password"],input[type="date"],
+  input[type="search"],textarea{
+    font:inherit; width:100%; min-height:48px; padding:10px 12px;
+    border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink)}
+  textarea{min-height:64px; resize:vertical}
+  label.field{display:block; margin-bottom:12px; font-size:.92rem; font-weight:600}
+  label.field input,label.field textarea{margin-top:6px; font-weight:400}
+  .hint{color:var(--sub); font-size:.82rem; font-weight:400; margin-top:4px}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  .row > *{flex:0 0 auto}
+  /* 今日の復習 */
+  .due-row{display:flex; gap:12px; align-items:center; padding:12px 10px;
+    border:1px solid var(--line); border-radius:12px; margin-bottom:8px; cursor:pointer; min-height:60px}
+  .due-row input[type="checkbox"],.done-row input[type="checkbox"]{
+    width:30px; height:30px; flex:0 0 auto; accent-color:var(--blue); margin:0}
+  .due-main{flex:1; min-width:0}
+  .due-title{font-weight:700; word-break:break-word}
+  .due-meta{color:var(--sub); font-size:.85rem; margin-top:2px; word-break:break-word}
+  .badge{flex:0 0 auto; font-size:.78rem; font-weight:700; border-radius:999px; padding:4px 10px}
+  .badge.today{background:#dbeafe; color:var(--blue-dark)}
+  .badge.overdue{background:#fee2e2; color:var(--red)}
+  .done-row{display:flex; gap:12px; align-items:center; padding:10px; min-height:56px;
+    border:1px solid var(--line); border-radius:12px; margin-bottom:8px; cursor:pointer}
+  .done-row .due-title{color:var(--sub); text-decoration:line-through}
+  /* 学習一覧 */
+  .filters{display:flex; gap:8px; margin:10px 0}
+  .filters button{flex:1}
+  .filters button.active{background:var(--blue); color:#fff; border-color:var(--blue); font-weight:700}
+  .item-card{border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px}
+  .item-head{display:flex; gap:8px; align-items:flex-start}
+  .item-title{font-weight:700; flex:1; word-break:break-word}
+  .status{font-size:.78rem; font-weight:700; border-radius:999px; padding:4px 10px; flex:0 0 auto}
+  .status.doing{background:#fef3c7; color:#92400e}
+  .status.done{background:#dcfce7; color:#166534}
+  .item-meta{color:var(--sub); font-size:.85rem; margin-top:4px; word-break:break-word}
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0}
+  .chip{font-size:.8rem; border:1px solid var(--line); border-radius:999px; padding:5px 10px; color:var(--sub)}
+  .chip.done{background:#dcfce7; border-color:#bbf7d0; color:#166534}
+  .chip.due{background:#fee2e2; border-color:#fecaca; color:var(--red); font-weight:700}
+  .chip.next{background:#dbeafe; border-color:#bfdbfe; color:var(--blue-dark); font-weight:700}
+  .item-actions{display:flex; gap:8px; flex-wrap:wrap}
+  .item-actions button{flex:1 1 auto}
+  /* ログイン・設定案内 */
+  .center-card{max-width:420px; margin:8vh auto 0}
+  .auth-msg{color:var(--red); min-height:1.4em; font-size:.92rem}
+  .auth-msg.ok{color:var(--green)}
+  code{background:#eef2ff; padding:1px 6px; border-radius:6px; word-break:break-all}
+  /* 下部固定バー（undo / エラー） */
+  #bottomStack{position:fixed; left:0; right:0; z-index:60;
+    bottom:calc(10px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:8px; padding:0 12px; pointer-events:none}
+  .bottom-bar{pointer-events:auto; max-width:696px; width:100%; margin:0 auto;
+    display:flex; align-items:center; gap:10px; border-radius:12px; padding:10px 12px;
+    color:#fff; box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .bottom-bar[hidden]{display:none}
+  .bottom-bar .msg{flex:1; font-size:.95rem; word-break:break-word}
+  .bottom-bar button{min-height:44px; border:none; font-weight:700}
+  #undoBar{background:#111827}
+  #undoBar button{background:#fff; color:#111827}
+  #undoBar button.close{background:none; color:#fff; font-size:1.2rem; padding:8px}
+  #errorBanner{background:var(--red)}
+  #errorBanner button{background:none; color:#fff; font-size:1.2rem; padding:8px}
+  /* 編集シート */
+  #editOverlay{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:50;
+    display:flex; align-items:flex-end; justify-content:center}
+  #editOverlay[hidden]{display:none}
+  .sheet{background:#fff; width:100%; max-width:720px; max-height:92vh; overflow-y:auto;
+    border-radius:18px 18px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .sheet h2{margin:0 0 14px; font-size:1.1rem}
+  @media (min-width:640px){ #editOverlay{align-items:center} .sheet{border-radius:18px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- config.js 未設定のとき -->
+  <div id="setupView" hidden>
+    <section class="center-card">
+      <h2>⚙️ 接続設定がまだです</h2>
+      <p><code>config.js</code> を開いて、Supabase の <b>Project URL</b> と <b>anon key</b> を貼り付けてください。手順は <code>README.md</code> にあります。</p>
+    </section>
+  </div>
+
+  <!-- ログイン -->
+  <div id="authView" hidden>
+    <section class="center-card">
+      <h2>🔁 復習スケジュール</h2>
+      <form id="authForm">
+        <label class="field">メールアドレス
+          <input type="email" id="authEmail" autocomplete="email" required>
+        </label>
+        <label class="field">パスワード
+          <input type="password" id="authPassword" autocomplete="current-password" required minlength="6">
+        </label>
+        <p class="auth-msg" id="authMsg" role="alert"></p>
+        <button type="submit" class="primary" id="authSubmit">ログイン</button>
+      </form>
+      <button type="button" class="ghost" id="authToggle">はじめての方は新規登録へ</button>
+      <p class="hint">一度ログインすれば、この端末では次回から自動でログインされます。</p>
+    </section>
+  </div>
+
+  <!-- 本体 -->
+  <div id="appView" hidden>
+    <header>
+      <h1>🔁 復習スケジュール</h1>
+      <span class="today-label" id="todayLabel"></span>
+      <button type="button" class="small" id="refreshBtn" aria-label="最新のデータに更新">↻ 更新</button>
+      <button type="button" class="small" id="logoutBtn">ログアウト</button>
+    </header>
+
+    <section aria-labelledby="dueHeading">
+      <h2 id="dueHeading">📌 今日の復習 <span class="count" id="dueCount">0</span></h2>
+      <div id="dueList"></div>
+    </section>
+
+    <section id="doneTodaySection" aria-labelledby="doneHeading" hidden>
+      <h2 id="doneHeading">✅ 今日完了した復習</h2>
+      <div id="doneTodayList"></div>
+      <p class="hint">チェックを外すと元に戻ります。</p>
+    </section>
+
+    <section aria-labelledby="addHeading">
+      <h2 id="addHeading">➕ 学習を登録</h2>
+      <form id="addForm">
+        <label class="field">学習日
+          <input type="date" id="addDate" required>
+        </label>
+        <label class="field">タイトル（科目・内容）
+          <input type="text" id="addTitle" placeholder="例：世界史 近代ヨーロッパ" required>
+        </label>
+        <label class="field">メモ（任意）
+          <textarea id="addMemo" placeholder="範囲や注意点など"></textarea>
+        </label>
+        <label class="field">復習間隔（日後、カンマ区切り）
+          <input type="text" id="addIntervals" inputmode="numeric" value="1, 3, 7, 14, 28, 42" required>
+          <span class="hint">学習日から数えて、この日数後に復習日になります。</span>
+        </label>
+        <div class="row" style="margin-bottom:12px">
+          <button type="button" class="small" id="addDefaultBtn">デフォルトに戻す</button>
+          <button type="button" class="small" id="addRestoreBtn" hidden>変更前に戻す</button>
+        </div>
+        <button type="submit" class="primary" id="addSubmit">登録する</button>
+      </form>
+    </section>
+
+    <section aria-labelledby="listHeading">
+      <h2 id="listHeading">📚 学習一覧 <span class="count zero" id="listCount">0</span></h2>
+      <input type="search" id="searchInput" placeholder="🔍 タイトル・メモで検索">
+      <div class="filters" role="group" aria-label="絞り込み">
+        <button type="button" data-filter="all" class="active">すべて</button>
+        <button type="button" data-filter="doing">進行中</button>
+        <button type="button" data-filter="done">完了</button>
+      </div>
+      <div id="itemList"></div>
+    </section>
+  </div>
+</div>
+
+<!-- 編集シート -->
+<div id="editOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="editHeading">
+    <h2 id="editHeading">✏️ 学習を編集</h2>
+    <form id="editForm">
+      <label class="field">学習日
+        <input type="date" id="editDate" required>
+        <span class="hint">学習日を変えると、復習日も同じだけずれます（やり直し済みの場合はずれません）。</span>
+      </label>
+      <label class="field">タイトル（科目・内容）
+        <input type="text" id="editTitle" required>
+      </label>
+      <label class="field">メモ（任意）
+        <textarea id="editMemo"></textarea>
+      </label>
+      <label class="field">復習間隔（日後、カンマ区切り）
+        <input type="text" id="editIntervals" inputmode="numeric" required>
+      </label>
+      <div class="row" style="margin-bottom:12px">
+        <button type="button" class="small" id="editDefaultBtn">デフォルトに戻す</button>
+        <button type="button" class="small" id="editRestoreBtn" hidden>変更前に戻す</button>
+      </div>
+      <div class="row">
+        <button type="button" id="editCancel" style="flex:1">キャンセル</button>
+        <button type="submit" class="primary" id="editSubmit" style="flex:2">保存する</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- 下部固定バー -->
+<div id="bottomStack">
+  <div class="bottom-bar" id="undoBar" hidden>
+    <span class="msg" id="undoMsg"></span>
+    <button type="button" id="undoBtn">元に戻す</button>
+    <button type="button" class="close" id="undoClose" aria-label="閉じる">×</button>
+  </div>
+  <div class="bottom-bar" id="errorBanner" hidden role="alert">
+    <span class="msg" id="errorMsg"></span>
+    <button type="button" id="errorClose" aria-label="閉じる">×</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+const DEFAULT_INTERVALS = [1, 3, 7, 14, 28, 42];
+const $ = (id) => document.getElementById(id);
+
+/* ---------- 日付（ローカル日付で扱い、UTCずれを避ける） ---------- */
+function pad(n){ return String(n).padStart(2, "0"); }
+function toYMD(d){ return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function todayYMD(){ return toYMD(new Date()); }
+function parseYMD(s){
+  const p = String(s).split("-").map(Number);
+  return { y: p[0], m: p[1], d: p[2] };
+}
+function addDays(ymd, n){
+  const p = parseYMD(ymd);
+  return toYMD(new Date(p.y, p.m - 1, p.d + n));
+}
+function diffDays(fromYMD, toYMDStr){ // to - from（日数）
+  const a = parseYMD(fromYMD), b = parseYMD(toYMDStr);
+  return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86400000);
+}
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+function fmtJP(ymd){
+  const p = parseYMD(ymd);
+  const w = WEEKDAYS[new Date(p.y, p.m - 1, p.d).getDay()];
+  return p.m + "月" + p.d + "日（" + w + "）";
+}
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function newId(){
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = Math.random() * 16 | 0;
+    return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+/* ---------- 状態 ---------- */
+let sb = null;
+let currentUser = null;
+let items = [];
+let completions = [];
+let filterMode = "all";
+let editingId = null;
+let lastLoadAt = 0;
+const intervalsBackup = { add: null, edit: null };
+
+/* ---------- 下部バー（エラー / undo） ---------- */
+let errorTimer = null;
+function showError(msg){
+  $("errorMsg").textContent = msg;
+  $("errorBanner").hidden = false;
+  clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => { $("errorBanner").hidden = true; }, 12000);
+}
+$("errorClose").addEventListener("click", () => {
+  $("errorBanner").hidden = true;
+  clearTimeout(errorTimer);
+});
+
+let undoAction = null;
+let undoTimer = null;
+function showUndoBar(msg, action){
+  $("undoMsg").textContent = msg;
+  $("undoBar").hidden = false;
+  undoAction = action;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(hideUndoBar, 15000);
+}
+function hideUndoBar(){
+  $("undoBar").hidden = true;
+  undoAction = null;
+  clearTimeout(undoTimer);
+}
+$("undoClose").addEventListener("click", hideUndoBar);
+$("undoBtn").addEventListener("click", () => {
+  const action = undoAction;
+  hideUndoBar();
+  if (action) action();
+});
+
+/* ---------- 復習スケジュールの計算 ---------- */
+function completionFor(item, intervalIndex){
+  return completions.find((c) =>
+    c.item_id === item.id &&
+    c.cycle_number === item.cycle_number &&
+    c.interval_index === intervalIndex) || null;
+}
+function entriesFor(item){
+  return item.intervals.map((days, index) => {
+    const due = addDays(item.base_date, days);
+    return { item, index, days, due, completion: completionFor(item, index) };
+  });
+}
+function isItemDone(item){
+  return entriesFor(item).every((e) => e.completion);
+}
+function findItem(id){ return items.find((i) => i.id === id) || null; }
+
+/* ---------- 描画 ---------- */
+function renderAll(){ renderDue(); renderDoneToday(); renderList(); }
+
+function renderDue(){
+  const today = todayYMD();
+  const due = [];
+  for (const item of items){
+    for (const e of entriesFor(item)){
+      if (!e.completion && e.due <= today) due.push(e);
+    }
+  }
+  due.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1
+    : a.item.title.localeCompare(b.item.title, "ja"));
+  $("dueCount").textContent = due.length;
+  $("dueCount").classList.toggle("zero", due.length === 0);
+  if (due.length === 0){
+    $("dueList").innerHTML = '<p class="empty">🎉 今日の復習はありません。</p>';
+    return;
+  }
+  $("dueList").innerHTML = due.map((e) => {
+    const late = diffDays(e.due, today);
+    const badge = late > 0
+      ? '<span class="badge overdue">' + late + '日遅れ</span>'
+      : '<span class="badge today">今日</span>';
+    const memo = e.item.memo ? " ／ " + esc(e.item.memo) : "";
+    return '<label class="due-row">'
+      + '<input type="checkbox" data-check-item="' + e.item.id + '" data-check-index="' + e.index + '">'
+      + '<span class="due-main"><span class="due-title">' + esc(e.item.title) + '</span>'
+      + '<span class="due-meta" style="display:block">' + e.days + '日後の復習（予定 ' + fmtJP(e.due) + '）' + memo + '</span></span>'
+      + badge + '</label>';
+  }).join("");
+}
+
+function renderDoneToday(){
+  const today = todayYMD();
+  const done = completions
+    .filter((c) => c.completed_date === today)
+    .map((c) => ({ c, item: findItem(c.item_id) }))
+    .filter((x) => x.item && x.c.cycle_number === x.item.cycle_number)
+    .sort((a, b) => a.item.title.localeCompare(b.item.title, "ja"));
+  $("doneTodaySection").hidden = done.length === 0;
+  $("doneTodayList").innerHTML = done.map(({ c, item }) => {
+    const days = item.intervals[c.interval_index];
+    const label = days != null ? days + "日後の復習" : "復習";
+    return '<label class="done-row">'
+      + '<input type="checkbox" checked data-uncheck-id="' + c.id + '">'
+      + '<span class="due-main"><span class="due-title">' + esc(item.title) + '</span>'
+      + '<span class="due-meta" style="display:block">' + label + ' 完了</span></span>'
+      + '</label>';
+  }).join("");
+}
+
+function renderList(){
+  const q = $("searchInput").value.trim().toLowerCase();
+  const today = todayYMD();
+  const visible = items.filter((item) => {
+    if (filterMode === "doing" && isItemDone(item)) return false;
+    if (filterMode === "done" && !isItemDone(item)) return false;
+    if (q && !(item.title + " " + (item.memo || "")).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  $("listCount").textContent = visible.length;
+  if (visible.length === 0){
+    $("itemList").innerHTML = '<p class="empty">'
+      + (items.length === 0 ? "まだ登録がありません。上のフォームから登録してください。"
+                            : "条件に合う学習がありません。") + '</p>';
+    return;
+  }
+  $("itemList").innerHTML = visible.map((item) => {
+    const entries = entriesFor(item);
+    const done = entries.every((e) => e.completion);
+    const next = entries.find((e) => !e.completion) || null;
+    const chips = entries.map((e) => {
+      let cls = "chip";
+      if (e.completion) cls += " done";
+      else if (e.due <= today) cls += " due";
+      else if (next && e.index === next.index) cls += " next";
+      const mark = e.completion ? "✓ " : "";
+      return '<span class="' + cls + '">' + mark + e.days + '日後 ' + fmtJP(e.due) + '</span>';
+    }).join("");
+    const nextText = done ? "全ての復習が完了 🎉"
+      : "次の復習: " + fmtJP(next.due) + "（" + next.days + "日後）";
+    const cycleText = item.cycle_number > 1 ? " ／ " + item.cycle_number + "周目" : "";
+    const undoRestartBtn = item.previous_base_date
+      ? '<button type="button" class="small" data-action="undo-restart" data-id="' + item.id + '">↩ やり直しを元に戻す</button>'
+      : "";
+    return '<div class="item-card">'
+      + '<div class="item-head"><span class="item-title">' + esc(item.title) + '</span>'
+      + '<span class="status ' + (done ? "done" : "doing") + '">' + (done ? "完了" : "進行中") + '</span></div>'
+      + '<div class="item-meta">学習日 ' + fmtJP(item.learned_date) + cycleText + ' ／ ' + nextText + '</div>'
+      + (item.memo ? '<div class="item-meta">' + esc(item.memo) + '</div>' : "")
+      + '<div class="chips">' + chips + '</div>'
+      + '<div class="item-actions">'
+      + '<button type="button" class="small" data-action="edit" data-id="' + item.id + '">✏️ 編集</button>'
+      + '<button type="button" class="small" data-action="restart" data-id="' + item.id + '">🔁 もう一度1日後からやり直す</button>'
+      + undoRestartBtn
+      + '<button type="button" class="small danger" data-action="delete" data-id="' + item.id + '">🗑 削除</button>'
+      + '</div></div>';
+  }).join("");
+}
+/* ---------- データ読み込み ---------- */
+async function loadData(){
+  const [itemsRes, compRes] = await Promise.all([
+    sb.from("review_items").select("*")
+      .order("learned_date", { ascending: false })
+      .order("created_at", { ascending: false }),
+    sb.from("review_completions").select("*")
+      .order("completed_date", { ascending: false }),
+  ]);
+  if (itemsRes.error) throw itemsRes.error;
+  if (compRes.error) throw compRes.error;
+  items = itemsRes.data || [];
+  completions = compRes.data || [];
+  lastLoadAt = Date.now();
+  renderAll();
+}
+async function loadDataOrBanner(){
+  try { await loadData(); }
+  catch (e){ showError("データを読み込めませんでした。通信を確認して「↻ 更新」を押してください。"); }
+}
+
+/* ---------- チェック（楽観的更新：即表示→裏で保存→失敗で戻す） ---------- */
+async function checkEntry(itemId, intervalIndex){
+  const item = findItem(itemId);
+  if (!item || completionFor(item, intervalIndex)) return;
+  const completion = {
+    id: newId(),
+    user_id: currentUser.id,
+    item_id: item.id,
+    cycle_number: item.cycle_number,
+    interval_index: intervalIndex,
+    due_date: addDays(item.base_date, item.intervals[intervalIndex]),
+    completed_date: todayYMD(),
+  };
+  completions.push(completion);
+  renderAll();
+  const { error } = await sb.from("review_completions").insert(completion);
+  if (error){
+    completions = completions.filter((c) => c.id !== completion.id);
+    renderAll();
+    if (error.code === "23505"){
+      showError("ほかの端末で既にチェックされていました。最新の状態に更新します。");
+      loadDataOrBanner();
+    } else {
+      showError("チェックを保存できませんでした。元に戻しました。通信を確認してください。");
+    }
+  }
+}
+
+async function uncheckCompletion(completionId){
+  const target = completions.find((c) => c.id === completionId);
+  if (!target) return;
+  completions = completions.filter((c) => c.id !== completionId);
+  renderAll();
+  const { error } = await sb.from("review_completions").delete().eq("id", completionId);
+  if (error){
+    completions.push(target);
+    renderAll();
+    showError("チェックの取り消しを保存できませんでした。元に戻しました。");
+  }
+}
+
+/* ---------- やり直し / その取り消し ---------- */
+async function restartItem(itemId){
+  const item = findItem(itemId);
+  if (!item) return;
+  const before = {
+    base_date: item.base_date,
+    cycle_number: item.cycle_number,
+    previous_base_date: item.previous_base_date,
+    previous_cycle_number: item.previous_cycle_number,
+  };
+  // 新しいサイクルになるので、旧サイクルのチェックは表示上クリアされる
+  // （旧記録は「元に戻す」用に残る）
+  item.previous_base_date = before.base_date;
+  item.previous_cycle_number = before.cycle_number;
+  item.base_date = todayYMD();
+  item.cycle_number = before.cycle_number + 1;
+  renderAll();
+  showUndoBar("「" + item.title + "」を1日後からやり直しにしました。",
+    () => undoRestart(itemId, false));
+  const { error } = await sb.from("review_items").update({
+    base_date: item.base_date,
+    cycle_number: item.cycle_number,
+    previous_base_date: item.previous_base_date,
+    previous_cycle_number: item.previous_cycle_number,
+  }).eq("id", item.id);
+  if (error){
+    Object.assign(item, before);
+    renderAll();
+    hideUndoBar();
+    showError("やり直しを保存できませんでした。元に戻しました。");
+  }
+}
+
+async function undoRestart(itemId, needConfirm){
+  const item = findItem(itemId);
+  if (!item || !item.previous_base_date) return;
+  if (needConfirm){
+    const schedule = item.intervals
+      .map((d) => "・" + d + "日後: " + fmtJP(addDays(item.previous_base_date, d)))
+      .join("\n");
+    const ok = window.confirm(
+      "「" + item.title + "」のやり直しを元に戻しますか？\n\n"
+      + "戻るスケジュール（基準日 " + fmtJP(item.previous_base_date) + "）:\n"
+      + schedule + "\n\n今のサイクルで付けたチェックは消えます。");
+    if (!ok) return;
+  }
+  const snapshot = {
+    base_date: item.base_date,
+    cycle_number: item.cycle_number,
+    previous_base_date: item.previous_base_date,
+    previous_cycle_number: item.previous_cycle_number,
+    removedCompletions: completions.filter(
+      (c) => c.item_id === item.id && c.cycle_number === item.cycle_number),
+  };
+  completions = completions.filter(
+    (c) => !(c.item_id === item.id && c.cycle_number === snapshot.cycle_number));
+  item.base_date = snapshot.previous_base_date;
+  item.cycle_number = snapshot.previous_cycle_number;
+  item.previous_base_date = null;
+  item.previous_cycle_number = null;
+  renderAll();
+  try {
+    const del = await sb.from("review_completions").delete()
+      .eq("item_id", item.id).eq("cycle_number", snapshot.cycle_number);
+    if (del.error) throw del.error;
+    const upd = await sb.from("review_items").update({
+      base_date: item.base_date,
+      cycle_number: item.cycle_number,
+      previous_base_date: null,
+      previous_cycle_number: null,
+    }).eq("id", item.id);
+    if (upd.error) throw upd.error;
+  } catch (e){
+    // 画面を元に戻し、サーバーの実状態にも合わせ直す
+    item.base_date = snapshot.base_date;
+    item.cycle_number = snapshot.cycle_number;
+    item.previous_base_date = snapshot.previous_base_date;
+    item.previous_cycle_number = snapshot.previous_cycle_number;
+    completions = completions.concat(snapshot.removedCompletions);
+    renderAll();
+    showError("やり直しの取り消しを保存できませんでした。最新の状態に更新します。");
+    loadDataOrBanner();
+  }
+}
+
+/* ---------- 削除（undo付き） ---------- */
+async function deleteItem(itemId){
+  const item = findItem(itemId);
+  if (!item) return;
+  const snapshot = {
+    item: Object.assign({}, item),
+    completions: completions.filter((c) => c.item_id === item.id)
+      .map((c) => Object.assign({}, c)),
+  };
+  items = items.filter((i) => i.id !== item.id);
+  completions = completions.filter((c) => c.item_id !== item.id);
+  renderAll();
+  showUndoBar("「" + snapshot.item.title + "」を削除しました。",
+    () => restoreDeleted(snapshot));
+  const { error } = await sb.from("review_items").delete().eq("id", item.id);
+  if (error){
+    items.push(snapshot.item);
+    completions = completions.concat(snapshot.completions);
+    renderAll();
+    hideUndoBar();
+    showError("削除を保存できませんでした。元に戻しました。");
+  }
+}
+
+async function restoreDeleted(snapshot){
+  items.push(snapshot.item);
+  completions = completions.concat(snapshot.completions);
+  renderAll();
+  const itemRow = Object.assign({}, snapshot.item);
+  delete itemRow.created_at;
+  delete itemRow.updated_at;
+  const ins = await sb.from("review_items").insert(itemRow);
+  let failed = !!ins.error;
+  if (!failed && snapshot.completions.length > 0){
+    const rows = snapshot.completions.map((c) => {
+      const row = Object.assign({}, c);
+      delete row.created_at;
+      return row;
+    });
+    const cins = await sb.from("review_completions").insert(rows);
+    failed = !!cins.error;
+  }
+  if (failed){
+    items = items.filter((i) => i.id !== snapshot.item.id);
+    completions = completions.filter((c) => c.item_id !== snapshot.item.id);
+    renderAll();
+    showError("削除の取り消しを保存できませんでした。もう一度お試しください。");
+    showUndoBar("「" + snapshot.item.title + "」を削除しました。",
+      () => restoreDeleted(snapshot));
+  }
+}
+
+/* ---------- 間隔入力 ---------- */
+function parseIntervals(text){
+  const nums = String(text).split(/[,、\s]+/).filter(Boolean).map(Number);
+  if (nums.length === 0 || nums.some((n) => !Number.isInteger(n) || n <= 0)) return null;
+  return Array.from(new Set(nums)).sort((a, b) => a - b);
+}
+function setupIntervalControls(prefix){
+  const input = $(prefix + "Intervals");
+  const restoreBtn = $(prefix + "RestoreBtn");
+  $(prefix + "DefaultBtn").addEventListener("click", () => {
+    intervalsBackup[prefix] = input.value;
+    input.value = DEFAULT_INTERVALS.join(", ");
+    restoreBtn.hidden = false;
+  });
+  restoreBtn.addEventListener("click", () => {
+    if (intervalsBackup[prefix] != null) input.value = intervalsBackup[prefix];
+    intervalsBackup[prefix] = null;
+    restoreBtn.hidden = true;
+  });
+}
+setupIntervalControls("add");
+setupIntervalControls("edit");
+
+/* ---------- 登録 ---------- */
+$("addDate").value = todayYMD();
+$("addForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const title = $("addTitle").value.trim();
+  const learned = $("addDate").value;
+  const intervals = parseIntervals($("addIntervals").value);
+  if (!title || !learned){ showError("学習日とタイトルを入力してください。"); return; }
+  if (!intervals){ showError("復習間隔は「1, 3, 7」のように正の整数で入力してください。"); return; }
+  $("addSubmit").disabled = true;
+  const { data, error } = await sb.from("review_items").insert({
+    user_id: currentUser.id,
+    title,
+    memo: $("addMemo").value.trim(),
+    learned_date: learned,
+    base_date: learned,
+    cycle_number: 1,
+    intervals,
+  }).select().single();
+  $("addSubmit").disabled = false;
+  if (error){
+    showError("登録を保存できませんでした。通信を確認してもう一度お試しください。");
+    return;
+  }
+  items.unshift(data);
+  $("addTitle").value = "";
+  $("addMemo").value = "";
+  $("addDate").value = todayYMD();
+  renderAll();
+});
+
+/* ---------- 編集 ---------- */
+function openEdit(itemId){
+  const item = findItem(itemId);
+  if (!item) return;
+  editingId = itemId;
+  $("editDate").value = item.learned_date;
+  $("editTitle").value = item.title;
+  $("editMemo").value = item.memo || "";
+  $("editIntervals").value = item.intervals.join(", ");
+  intervalsBackup.edit = null;
+  $("editRestoreBtn").hidden = true;
+  $("editOverlay").hidden = false;
+}
+function closeEdit(){ $("editOverlay").hidden = true; editingId = null; }
+$("editCancel").addEventListener("click", closeEdit);
+$("editOverlay").addEventListener("click", (ev) => {
+  if (ev.target === $("editOverlay")) closeEdit();
+});
+$("editForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const item = findItem(editingId);
+  if (!item){ closeEdit(); return; }
+  const title = $("editTitle").value.trim();
+  const learned = $("editDate").value;
+  const intervals = parseIntervals($("editIntervals").value);
+  if (!title || !learned){ showError("学習日とタイトルを入力してください。"); return; }
+  if (!intervals){ showError("復習間隔は「1, 3, 7」のように正の整数で入力してください。"); return; }
+  // 基準日が学習日と一致している（やり直し前）ときだけ、復習日も一緒にずらす
+  const newBase = item.base_date === item.learned_date ? learned : item.base_date;
+  $("editSubmit").disabled = true;
+  const { data, error } = await sb.from("review_items").update({
+    title,
+    memo: $("editMemo").value.trim(),
+    learned_date: learned,
+    base_date: newBase,
+    intervals,
+  }).eq("id", item.id).select().single();
+  $("editSubmit").disabled = false;
+  if (error){
+    showError("編集を保存できませんでした。通信を確認してもう一度お試しください。");
+    return;
+  }
+  Object.assign(item, data);
+  // 間隔を減らした場合、はみ出した完了記録を消す／予定日を合わせ直す（失敗しても編集自体は保存済み）
+  const stale = completions.filter((c) =>
+    c.item_id === item.id && c.cycle_number === item.cycle_number
+    && c.interval_index >= intervals.length);
+  if (stale.length > 0){
+    completions = completions.filter((c) => !stale.includes(c));
+    sb.from("review_completions").delete()
+      .eq("item_id", item.id).eq("cycle_number", item.cycle_number)
+      .gte("interval_index", intervals.length)
+      .then(({ error: e }) => { if (e) loadDataOrBanner(); });
+  }
+  for (const c of completions){
+    if (c.item_id === item.id && c.cycle_number === item.cycle_number
+        && c.interval_index < intervals.length){
+      const due = addDays(item.base_date, intervals[c.interval_index]);
+      if (c.due_date !== due){
+        c.due_date = due;
+        sb.from("review_completions").update({ due_date: due }).eq("id", c.id)
+          .then(({ error: e }) => { if (e) loadDataOrBanner(); });
+      }
+    }
+  }
+  closeEdit();
+  renderAll();
+});
+
+/* ---------- 一覧の操作・検索・絞り込み ---------- */
+document.addEventListener("change", (ev) => {
+  const check = ev.target.closest("[data-check-item]");
+  if (check && check.checked){
+    checkEntry(check.dataset.checkItem, Number(check.dataset.checkIndex));
+    return;
+  }
+  const uncheck = ev.target.closest("[data-uncheck-id]");
+  if (uncheck && !uncheck.checked){
+    uncheckCompletion(uncheck.dataset.uncheckId);
+  }
+});
+document.addEventListener("click", (ev) => {
+  const filterBtn = ev.target.closest("[data-filter]");
+  if (filterBtn){
+    filterMode = filterBtn.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach((b) =>
+      b.classList.toggle("active", b === filterBtn));
+    renderList();
+    return;
+  }
+  const btn = ev.target.closest("[data-action]");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  if (btn.dataset.action === "edit") openEdit(id);
+  else if (btn.dataset.action === "delete") deleteItem(id);
+  else if (btn.dataset.action === "restart") restartItem(id);
+  else if (btn.dataset.action === "undo-restart") undoRestart(id, true);
+});
+$("searchInput").addEventListener("input", renderList);
+$("refreshBtn").addEventListener("click", loadDataOrBanner);
+document.addEventListener("visibilitychange", () => {
+  // iPhone/iPad 間を行き来したとき、開き直しで最新に合わせる
+  if (!document.hidden && currentUser && Date.now() - lastLoadAt > 60000){
+    loadDataOrBanner();
+  }
+});
+
+/* ---------- ログイン ---------- */
+let authMode = "login";
+$("authToggle").addEventListener("click", () => {
+  authMode = authMode === "login" ? "signup" : "login";
+  $("authSubmit").textContent = authMode === "login" ? "ログイン" : "新規登録";
+  $("authToggle").textContent = authMode === "login"
+    ? "はじめての方は新規登録へ" : "既に登録済みの方はログインへ";
+  $("authPassword").autocomplete = authMode === "login" ? "current-password" : "new-password";
+  $("authMsg").textContent = "";
+});
+$("authForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const email = $("authEmail").value.trim();
+  const password = $("authPassword").value;
+  const msg = $("authMsg");
+  msg.classList.remove("ok");
+  msg.textContent = "";
+  $("authSubmit").disabled = true;
+  try {
+    if (authMode === "signup"){
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) throw error;
+      if (!data.session){
+        msg.classList.add("ok");
+        msg.textContent = "確認メールを送りました。メール内のリンクを開いてからログインしてください。";
+      }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+  } catch (e){
+    msg.textContent = authMode === "login"
+      ? "ログインできませんでした。メールアドレスとパスワードを確認してください。"
+      : "登録できませんでした。パスワードは6文字以上にしてください。";
+  } finally {
+    $("authSubmit").disabled = false;
+  }
+});
+$("logoutBtn").addEventListener("click", async () => {
+  await sb.auth.signOut();
+});
+
+function showView(name){
+  $("setupView").hidden = name !== "setup";
+  $("authView").hidden = name !== "auth";
+  $("appView").hidden = name !== "app";
+}
+async function applySession(session){
+  const user = session ? session.user : null;
+  if (user && currentUser && user.id === currentUser.id) return;
+  currentUser = user;
+  if (!user){
+    items = [];
+    completions = [];
+    showView("auth");
+    return;
+  }
+  $("todayLabel").textContent = fmtJP(todayYMD());
+  showView("app");
+  await loadDataOrBanner();
+}
+
+/* ---------- 起動 ---------- */
+(function init(){
+  const url = window.SUPABASE_URL || "";
+  const key = window.SUPABASE_ANON_KEY || "";
+  if (!url || !key || url.includes("YOUR_") || key.includes("YOUR_")){
+    showView("setup");
+    return;
+  }
+  sb = window.supabase.createClient(url, key);
+  sb.auth.getSession().then(({ data }) => applySession(data.session));
+  sb.auth.onAuthStateChange((_event, session) => { applySession(session); });
+})();
+</script>
+</body>
+</html>
