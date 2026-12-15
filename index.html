@@ -188,6 +188,16 @@
       </form>
     </section>
 
+    <section aria-labelledby="importHeading">
+      <h2 id="importHeading">📥 Museから取り込む</h2>
+      <p class="hint">シロからもらった取り込みコードを貼り付けてください。既にある科目は重複しません。</p>
+      <label class="field">取り込みコード
+        <textarea id="importCode" placeholder="ここに貼り付け"></textarea>
+      </label>
+      <p class="hint" id="importMsg" role="status"></p>
+      <button type="button" class="primary" id="importBtn">取り込む</button>
+    </section>
+
     <section aria-labelledby="listHeading">
       <h2 id="listHeading">📚 学習一覧 <span class="count zero" id="listCount">0</span></h2>
       <input type="search" id="searchInput" placeholder="🔍 タイトル・メモで検索">
@@ -805,6 +815,85 @@ document.addEventListener("visibilitychange", () => {
   // iPhone/iPad 間を行き来したとき、開き直しで最新に合わせる
   if (!document.hidden && currentUser && Date.now() - lastLoadAt > 60000){
     loadDataOrBanner();
+  }
+});
+
+/* ---------- Museから取り込む（貼り付けコード） ---------- */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function validImport(data){
+  if (!data || !Array.isArray(data.items)) return false;
+  if (data.completions != null && !Array.isArray(data.completions)) return false;
+  for (const it of data.items){
+    if (!UUID_RE.test(it.id || "") || typeof it.title !== "string" || !it.title.trim()) return false;
+    if (!DATE_RE.test(it.learned_date || "") || !DATE_RE.test(it.base_date || "")) return false;
+    if (!Number.isInteger(it.cycle_number) || it.cycle_number < 1) return false;
+    if (!Array.isArray(it.intervals) || !it.intervals.length
+        || !it.intervals.every((n) => Number.isInteger(n) && n > 0)) return false;
+    if (it.previous_base_date != null && !DATE_RE.test(it.previous_base_date)) return false;
+    if (it.previous_cycle_number != null
+        && (!Number.isInteger(it.previous_cycle_number) || it.previous_cycle_number < 1)) return false;
+  }
+  for (const c of data.completions || []){
+    if (!UUID_RE.test(c.item_id || "")) return false;
+    if (!Number.isInteger(c.cycle_number) || c.cycle_number < 1) return false;
+    if (!Number.isInteger(c.interval_index) || c.interval_index < 0) return false;
+    if (!DATE_RE.test(c.due_date || "") || !DATE_RE.test(c.completed_date || "")) return false;
+  }
+  return true;
+}
+$("importBtn").addEventListener("click", async () => {
+  const msg = $("importMsg");
+  let data;
+  try { data = JSON.parse($("importCode").value.trim()); }
+  catch (e){ msg.textContent = "コードを読み取れませんでした。全部コピーできているか確認してください。"; return; }
+  if (!validImport(data)){
+    msg.textContent = "コードの形式が合いませんでした。シロにもう一度送ってもらってください。";
+    return;
+  }
+  const knownIds = new Set(items.map((i) => i.id));
+  const newIds = data.items.map((i) => i.id).filter((id) => !knownIds.has(id));
+  $("importBtn").disabled = true;
+  msg.textContent = "取り込んでいます…";
+  try {
+    const itemRows = data.items.map((it) => ({
+      id: it.id, user_id: currentUser.id, title: it.title.trim(),
+      memo: typeof it.memo === "string" ? it.memo : "",
+      learned_date: it.learned_date, base_date: it.base_date,
+      cycle_number: it.cycle_number, intervals: it.intervals,
+      previous_base_date: it.previous_base_date || null,
+      previous_cycle_number: it.previous_cycle_number || null,
+    }));
+    const r1 = await sb.from("review_items")
+      .upsert(itemRows, { onConflict: "id", ignoreDuplicates: true });
+    if (r1.error) throw r1.error;
+    if ((data.completions || []).length){
+      const compRows = data.completions.map((c) => ({
+        user_id: currentUser.id, item_id: c.item_id,
+        cycle_number: c.cycle_number, interval_index: c.interval_index,
+        due_date: c.due_date, completed_date: c.completed_date,
+      }));
+      const r2 = await sb.from("review_completions")
+        .upsert(compRows, { onConflict: "item_id,cycle_number,interval_index", ignoreDuplicates: true });
+      if (r2.error) throw r2.error;
+    }
+    await loadData();
+    $("importCode").value = "";
+    msg.textContent = newIds.length
+      ? "取り込み完了。新しく" + newIds.length + "科目が増えました。"
+      : "取り込み完了。新しい科目はありませんでした（既に取り込み済みです）。";
+    if (newIds.length){
+      showUndoBar("取り込みで" + newIds.length + "科目を追加しました。", async () => {
+        const { error } = await sb.from("review_items").delete().in("id", newIds);
+        if (error){ showError("取り込みの取り消しに失敗しました。"); return; }
+        msg.textContent = "取り込みを取り消しました。";
+        loadDataOrBanner();
+      });
+    }
+  } catch (e){
+    msg.textContent = "取り込めませんでした。通信を確認してもう一度お試しください。";
+  } finally {
+    $("importBtn").disabled = false;
   }
 });
 
