@@ -479,8 +479,25 @@ async function loadData(){
   renderAll();
 }
 async function loadDataOrBanner(){
-  try { await loadData(); }
-  catch (e){ showError("データを読み込めませんでした。通信を確認して「↻ 更新」を押してください。"); }
+  const btn = $("refreshBtn");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const original = btn.textContent;
+  btn.textContent = "↻ 更新中…";
+  try {
+    await loadData();
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
+    btn.textContent = "✓ 更新済み " + hh + ":" + mm + ":" + ss;
+  } catch (e){
+    btn.textContent = original;
+    showError("データを読み込めませんでした。通信を確認して「↻ 更新」を押してください。");
+  } finally {
+    btn.disabled = false;
+    setTimeout(() => { if (!btn.disabled) btn.textContent = original; }, 4000);
+  }
 }
 
 /* ---------- チェック（楽観的更新：即表示→裏で保存→失敗で戻す） ---------- */
@@ -621,7 +638,8 @@ function renderTrash(){
   const list = loadTrash();
   const sec = $("trashSection");
   if (!sec) return;
-  sec.hidden = list.length === 0;
+  sec.hidden = false;
+  if (list.length === 0){ $("trashList").innerHTML = '<p class="hint">削除した科目はありません。</p>'; return; }
   $("trashList").innerHTML = list.map((snap, idx) =>
     '<div class="card"><div class="card-title">' + esc(snap.item.title) + '</div>'
     + '<div class="card-actions"><button type="button" class="small" data-restore-trash="' + idx + '">↩ 元に戻す</button>'
