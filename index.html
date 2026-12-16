@@ -200,6 +200,10 @@
 
     <section aria-labelledby="listHeading">
       <h2 id="listHeading">📚 学習一覧 <span class="count zero" id="listCount">0</span></h2>
+            <div id="trashSection" hidden>
+        <h3>🗑 削除した科目</h3>
+        <div id="trashList"></div>
+      </div>
       <input type="search" id="searchInput" placeholder="🔍 タイトル・メモで検索">
       <div class="filters" role="group" aria-label="絞り込み">
         <button type="button" data-filter="all" class="active">すべて</button>
@@ -207,10 +211,6 @@
         <button type="button" data-filter="done">完了</button>
       </div>
       <div id="itemList"></div>
-      <div id="trashSection" hidden>
-        <h3>🗑 削除した科目</h3>
-        <div id="trashList"></div>
-      </div>
     </section>
   </div>
 </div>
