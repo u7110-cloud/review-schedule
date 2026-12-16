@@ -207,6 +207,10 @@
         <button type="button" data-filter="done">完了</button>
       </div>
       <div id="itemList"></div>
+      <div id="trashSection" hidden>
+        <h3>🗑 削除した科目</h3>
+        <div id="trashList"></div>
+      </div>
     </section>
   </div>
 </div>
@@ -359,7 +363,7 @@ function isItemDone(item){
 function findItem(id){ return items.find((i) => i.id === id) || null; }
 
 /* ---------- 描画 ---------- */
-function renderAll(){ renderDue(); renderDoneToday(); renderList(); }
+function renderAll(){ renderDue(); renderDoneToday(); renderList(); if (typeof renderTrash === "function") renderTrash(); }
 
 function renderDue(){
   const today = todayYMD();
@@ -605,6 +609,42 @@ async function undoRestart(itemId, needConfirm){
   }
 }
 
+/* ---------- 削除した科目（いつでも戻せる） ---------- */
+const TRASH_KEY = "reviewScheduleDeleted";
+function loadTrash(){
+  try { return JSON.parse(localStorage.getItem(TRASH_KEY) || "[]"); } catch(e){ return []; }
+}
+function saveTrash(list){
+  try { localStorage.setItem(TRASH_KEY, JSON.stringify(list)); } catch(e){}
+}
+function renderTrash(){
+  const list = loadTrash();
+  const sec = $("trashSection");
+  if (!sec) return;
+  sec.hidden = list.length === 0;
+  $("trashList").innerHTML = list.map((snap, idx) =>
+    '<div class="card"><div class="card-title">' + esc(snap.item.title) + '</div>'
+    + '<div class="card-actions"><button type="button" class="small" data-restore-trash="' + idx + '">↩ 元に戻す</button>'
+    + '<button type="button" class="small danger" data-purge-trash="' + idx + '">完全に消す</button></div></div>'
+  ).join("");
+}
+document.addEventListener("click", (e) => {
+  const r = e.target.closest("[data-restore-trash]");
+  if (r){
+    const list = loadTrash();
+    const snap = list[Number(r.dataset.restoreTrash)];
+    if (snap) restoreDeleted(snap);
+    return;
+  }
+  const pg = e.target.closest("[data-purge-trash]");
+  if (pg){
+    const list = loadTrash();
+    list.splice(Number(pg.dataset.purgeTrash), 1);
+    saveTrash(list);
+    renderTrash();
+  }
+});
+
 /* ---------- 削除（undo付き） ---------- */
 async function deleteItem(itemId){
   const item = findItem(itemId);
@@ -616,9 +656,14 @@ async function deleteItem(itemId){
   };
   items = items.filter((i) => i.id !== item.id);
   completions = completions.filter((c) => c.item_id !== item.id);
+  const trash = loadTrash();
+  trash.push(snapshot);
+  saveTrash(trash);
   renderAll();
-  showUndoBar("「" + snapshot.item.title + "」を削除しました。",
+  renderTrash();
+  showUndoBar("「" + snapshot.item.title + "」を削除しました。下の「削除した科目」からいつでも戻せます。",
     () => restoreDeleted(snapshot));
+  clearTimeout(undoTimer);
   const { error } = await sb.from("review_items").delete().eq("id", item.id);
   if (error){
     items.push(snapshot.item);
@@ -630,6 +675,8 @@ async function deleteItem(itemId){
 }
 
 async function restoreDeleted(snapshot){
+  saveTrash(loadTrash().filter((t) => t.item.id !== snapshot.item.id));
+  renderTrash();
   items.push(snapshot.item);
   completions = completions.concat(snapshot.completions);
   renderAll();
