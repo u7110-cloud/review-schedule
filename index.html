@@ -12,12 +12,27 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
+<script>try{var t=localStorage.getItem('reviewScheduleTheme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';}catch(e){}</script>
 <style>
   :root{
     --blue:#2563eb; --blue-dark:#1d4ed8; --bg:#f6f7fb; --card:#fff;
     --ink:#1f2430; --sub:#6b7280; --line:#e5e7eb; --red:#dc2626;
-    --orange:#ea580c; --green:#16a34a; --radius:14px;
+    --orange:#ea580c; --green:#16a34a; --radius:14px; color-scheme:light;
   }
+  html[data-theme="dark"]{
+    --blue:#3b82f6; --blue-dark:#93c5fd; --bg:#0f1115; --card:#1a1d24;
+    --ink:#e8eaf0; --sub:#9aa3b2; --line:#2c313c; --red:#f87171;
+    --orange:#fb923c; --green:#4ade80; color-scheme:dark;
+  }
+  html[data-theme="dark"] .count.zero{background:#374151}
+  html[data-theme="dark"] .badge.today,html[data-theme="dark"] .chip.next{background:#1e3a5f}
+  html[data-theme="dark"] .badge.overdue,html[data-theme="dark"] .chip.due{background:#4c1d1d}
+  html[data-theme="dark"] .status.doing{background:#453309; color:#fbbf24}
+  html[data-theme="dark"] .status.done,html[data-theme="dark"] .chip.done{background:#14532d; color:#86efac; border-color:#166534}
+  html[data-theme="dark"] code{background:#262b36}
+  html[data-theme="dark"] button.danger{border-color:#7f1d1d}
+  html[data-theme="dark"] .chip.due{border-color:#7f1d1d}
+  html[data-theme="dark"] .chip.next{border-color:#1d4ed8}
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html{font-size:16px}
   body{margin:0; background:var(--bg); color:var(--ink);
@@ -35,7 +50,7 @@
   .count.zero{background:#d1d5db}
   .empty{color:var(--sub); padding:10px 2px; margin:0}
   button{font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line);
-    background:#fff; color:var(--ink); min-height:48px; padding:10px 14px}
+    background:var(--card); color:var(--ink); min-height:48px; padding:10px 14px}
   button:active{transform:scale(.98)}
   button.primary{background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; width:100%}
   button.primary:disabled{opacity:.55}
@@ -45,7 +60,7 @@
   input[type="text"],input[type="email"],input[type="password"],input[type="date"],
   input[type="search"],textarea{
     font:inherit; width:100%; min-height:48px; padding:10px 12px;
-    border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink)}
+    border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink)}
   textarea{min-height:64px; resize:vertical}
   label.field{display:block; margin-bottom:12px; font-size:.92rem; font-weight:600}
   label.field input,label.field textarea{margin-top:6px; font-weight:400}
@@ -108,7 +123,7 @@
   #editOverlay{position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:50;
     display:flex; align-items:flex-end; justify-content:center}
   #editOverlay[hidden]{display:none}
-  .sheet{background:#fff; width:100%; max-width:720px; max-height:92vh; overflow-y:auto;
+  .sheet{background:var(--card); width:100%; max-width:720px; max-height:92vh; overflow-y:auto;
     border-radius:18px 18px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
   .sheet h2{margin:0 0 14px; font-size:1.1rem}
   @media (min-width:640px){ #editOverlay{align-items:center} .sheet{border-radius:18px} }
@@ -149,6 +164,7 @@
     <header>
       <h1>🔁 復習スケジュール</h1>
       <span class="today-label" id="todayLabel"></span>
+      <button type="button" class="small" id="themeBtn" aria-label="ダークモード切り替え">🌙</button>
       <button type="button" class="small" id="refreshBtn" aria-label="最新のデータに更新">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
@@ -875,6 +891,14 @@ document.addEventListener("click", (ev) => {
   else if (btn.dataset.action === "undo-restart") undoRestart(id, true);
 });
 $("searchInput").addEventListener("input", renderList);
+function syncThemeBtn(){ $("themeBtn").textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙"; }
+$("themeBtn").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("reviewScheduleTheme", dark ? "dark" : "light"); } catch (e) {}
+  syncThemeBtn();
+});
+syncThemeBtn();
 $("refreshBtn").addEventListener("click", loadDataOrBanner);
 document.addEventListener("visibilitychange", () => {
   // iPhone/iPad 間を行き来したとき、開き直しで最新に合わせる
