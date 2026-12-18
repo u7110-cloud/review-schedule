@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>過去問成績記録</title>
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="過去問">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon.svg">
+<script>try{var t=localStorage.getItem('reviewScheduleTheme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.dataset.theme='dark';}catch(e){}</script>
+<style>
+  :root{--blue:#2563eb;--blue-dark:#1d4ed8;--bg:#f6f7fb;--card:#fff;--ink:#1f2430;--sub:#6b7280;--line:#e5e7eb;--red:#dc2626;--orange:#ea580c;--green:#16a34a;--radius:14px;color-scheme:light}
+  html[data-theme="dark"]{--blue:#3b82f6;--blue-dark:#93c5fd;--bg:#0f1115;--card:#1a1d24;--ink:#e8eaf0;--sub:#9aa3b2;--line:#2c313c;--red:#f87171;--orange:#fb923c;--green:#4ade80;color-scheme:dark}
+  html[data-theme="dark"] .badge.weak{background:#4c1d1d}
+  html[data-theme="dark"] .badge.group{background:#1e3a5f}
+  html[data-theme="dark"] button.danger{border-color:#7f1d1d}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 14px 24px}
+  header{display:flex;align-items:center;gap:8px;margin:4px 0 14px;flex-wrap:wrap}
+  header h1{font-size:1.3rem;margin:0;flex:1 1 auto;min-width:0}
+  section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:14px}
+  section h2{font-size:1.05rem;margin:0 0 10px}
+  .empty,.hint{color:var(--sub);font-size:.86rem}
+  .hint{margin:4px 0 10px}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;padding:9px 13px}
+  button:active{transform:scale(.98)}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700;width:100%}
+  button.primary:disabled{opacity:.55}
+  button.small{min-height:40px;padding:7px 11px;font-size:.9rem}
+  button.danger{color:var(--red);border-color:#fecaca}
+  button.ghost{border:none;background:none;color:var(--blue)}
+  button.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:700}
+  input[type="text"],input[type="email"],input[type="password"],input[type="date"],input[type="number"],textarea{font:inherit;width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+  textarea{min-height:60px;resize:vertical}
+  label.field{display:block;margin-bottom:12px;font-size:.92rem;font-weight:600}
+  label.field input,label.field textarea{margin-top:6px;font-weight:400}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  @media(max-width:520px){.grid3{grid-template-columns:1fr 1fr}}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .auth-msg{color:var(--red);min-height:1.2em}
+  .auth-msg.ok{color:var(--green)}
+  /* グラフ */
+  .bar-row{display:grid;grid-template-columns:minmax(96px,34%) 1fr 86px;gap:8px;align-items:center;padding:6px 4px;border-radius:10px;position:relative;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+  .bar-row.dim{opacity:.35}
+  .bar-name{font-size:.9rem;font-weight:600;word-break:break-word;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .bar-track{height:22px;background:var(--line);border-radius:6px;overflow:hidden}
+  .bar-fill{height:100%;background:var(--blue);border-radius:6px;min-width:0}
+  .bar-fill.weak{background:var(--red)}
+  .bar-val{font-size:.88rem;text-align:right;font-variant-numeric:tabular-nums}
+  .badge{font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;background:#fee2e2;color:var(--red)}
+  .badge.group{background:#dbeafe;color:var(--blue-dark)}
+  .bar-tools{display:flex;gap:6px;flex-wrap:wrap;padding:2px 4px 10px}
+  .bar-tools button{min-height:38px;padding:6px 10px;font-size:.85rem}
+  #bubble{position:fixed;z-index:80;background:#111827;color:#fff;border-radius:12px;padding:10px 12px;max-width:min(92vw,420px);box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:.9rem;pointer-events:none;white-space:pre-line}
+  #bubble[hidden]{display:none}
+  /* 試験カード */
+  .exam-card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+  .exam-head{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+  .exam-title{font-weight:800;flex:1;min-width:160px;word-break:break-word}
+  .exam-meta{color:var(--sub);font-size:.86rem;margin-top:2px}
+  .exam-total{font-weight:800;font-variant-numeric:tabular-nums}
+  .section-note{color:var(--sub);font-size:.82rem;margin:2px 4px 8px;word-break:break-word}
+  /* フォーム */
+  .sec-box{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+  .part-box{border:1px dashed var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+  .checkline{display:flex;gap:10px;align-items:center;font-weight:600;margin:8px 0}
+  .checkline input{width:26px;height:26px;accent-color:var(--blue)}
+  .form-msg{color:var(--red);min-height:1.2em;font-weight:600}
+  /* 下部バー・ダイアログ */
+  #bottomStack{position:fixed;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));z-index:90;display:flex;flex-direction:column;gap:8px;padding:0 12px;pointer-events:none}
+  .bottom-bar{pointer-events:auto;max-width:732px;width:100%;margin:0 auto;display:flex;align-items:center;gap:10px;border-radius:12px;padding:10px 12px;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .bottom-bar[hidden]{display:none}
+  .bottom-bar .msg{flex:1;font-size:.95rem;word-break:break-word}
+  .bottom-bar button{min-height:44px;border:none;font-weight:700}
+  #undoBar{background:#111827}#undoBar button{background:#fff;color:#111827}
+  #undoBar button.close{background:none;color:#fff;font-size:1.2rem;padding:8px}
+  #errorBanner{background:var(--red)}#errorBanner button{background:none;color:#fff;font-size:1.2rem;padding:8px}
+  #dialogOverlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-end;justify-content:center}
+  #dialogOverlay[hidden]{display:none}
+  .sheet{background:var(--card);width:100%;max-width:720px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .sheet h2{margin:0 0 12px;font-size:1.08rem}
+  @media(min-width:640px){#dialogOverlay{align-items:center}.sheet{border-radius:18px}}
+  .unit-check{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-weight:600}
+  .unit-check input{width:26px;height:26px;accent-color:var(--blue)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="authView" hidden>
+    <section>
+      <h2>📊 過去問成績記録</h2>
+      <p class="hint">復習スケジュールと同じメールアドレスとパスワードでログインしてください。</p>
+      <form id="authForm">
+        <label class="field">メールアドレス<input type="email" id="authEmail" autocomplete="email" required></label>
+        <label class="field">パスワード<input type="password" id="authPassword" autocomplete="current-password" required minlength="6"></label>
+        <p class="auth-msg" id="authMsg" role="alert"></p>
+        <button type="submit" class="primary" id="authSubmit">ログイン</button>
+      </form>
+      <p class="hint">一度ログインすれば、この端末では次回から自動でログインされます。</p>
+    </section>
+  </div>
+
+  <div id="appView" hidden>
+    <header>
+      <h1>📊 過去問成績記録</h1>
+      <button type="button" class="small" id="themeBtn" aria-label="ダークモード切り替え">🌙</button>
+      <button type="button" class="small" id="refreshBtn">↻ 更新</button>
+      <button type="button" class="small" id="logoutBtn">ログアウト</button>
+    </header>
+
+    <section id="setupSection" hidden>
+      <h2>⚙️ 最初の準備がまだです</h2>
+      <p>データ用の表がまだ作られていません。シロからもらったSQLをSupabaseのSQL Editorに貼って「Run」を押すと使えるようになります。終わったら下のボタンを押してください。</p>
+      <button type="button" class="primary" id="setupRetryBtn">終わったので読み込む</button>
+    </section>
+
+    <section aria-labelledby="graphHeading">
+      <h2 id="graphHeading">📈 単元ごとの正答率</h2>
+      <p class="hint">バーを長押しすると「◯問中◯問正解」と内訳が出ます。60%未満は赤で「苦手」です。</p>
+      <div class="row" style="margin-bottom:10px">
+        <button type="button" class="small" id="sortBtn">正答率順に並べる</button>
+        <button type="button" class="small" id="reorderBtn">並べ替え</button>
+        <button type="button" class="small" id="groupBtn">単元を合算する</button>
+      </div>
+      <div id="graphList"></div>
+    </section>
+
+    <section aria-labelledby="examHeading">
+      <h2 id="examHeading">📚 試験の記録</h2>
+      <div id="examList"></div>
+    </section>
+
+    <section aria-labelledby="formHeading" id="formSection">
+      <h2 id="formHeading">➕ 試験を記録</h2>
+      <p class="hint" id="draftMsg"></p>
+      <form id="examForm">
+        <div class="grid2">
+          <label class="field">大学<input type="text" id="fUniversity" placeholder="例：中央大学" required></label>
+          <label class="field">学部・日程など<input type="text" id="fFaculty" placeholder="例：学部別"></label>
+          <label class="field">回・年度<input type="text" id="fRound" placeholder="例：第3回 / 2026年度A"></label>
+          <label class="field">科目<input type="text" id="fSubject" placeholder="例：世界史" required></label>
+        </div>
+        <div class="grid2">
+          <label class="field">解いた日<input type="date" id="fDate"></label>
+          <label class="field">メモ（任意）<input type="text" id="fMemo"></label>
+        </div>
+        <div id="sectionBoxes"></div>
+        <button type="button" class="small" id="addSectionBtn">＋ 大問を追加</button>
+        <p class="form-msg" id="formMsg" role="alert"></p>
+        <div class="row">
+          <button type="submit" class="primary" id="formSubmit" style="flex:2">保存する</button>
+          <button type="button" id="formCancel" hidden>編集をやめる</button>
+          <button type="button" id="draftDiscard" hidden>下書きを消す</button>
+        </div>
+      </form>
+      <datalist id="unitCandidates"></datalist>
+    </section>
+
+    <section aria-labelledby="importHeading">
+      <h2 id="importHeading">📥 Museから取り込む</h2>
+      <p class="hint">シロからもらった取り込みコードを貼り付けてください。既にある試験は重複しません。</p>
+      <label class="field">取り込みコード<textarea id="importCode" placeholder="ここに貼り付け"></textarea></label>
+      <p class="hint" id="importMsg" role="status"></p>
+      <button type="button" class="primary" id="importBtn">取り込む</button>
+    </section>
+  </div>
+</div>
+
+<div id="bubble" hidden></div>
+<div id="dialogOverlay" hidden><div class="sheet" role="dialog" aria-modal="true">
+  <h2 id="dialogTitle"></h2>
+  <div id="dialogBody"></div>
+  <div class="row" style="margin-top:14px">
+    <button type="button" id="dialogCancel" style="flex:1">キャンセル</button>
+    <button type="button" class="primary" id="dialogOk" style="flex:2">OK</button>
+  </div>
+</div></div>
+
+<div id="bottomStack">
+  <div class="bottom-bar" id="undoBar" hidden>
+    <span class="msg" id="undoMsg"></span>
+    <button type="button" id="undoBtn">元に戻す</button>
+    <button type="button" class="close" id="undoClose" aria-label="閉じる">×</button>
+  </div>
+  <div class="bottom-bar" id="errorBanner" hidden role="alert">
+    <span class="msg" id="errorMsg"></span>
+    <button type="button" id="errorClose" aria-label="閉じる">×</button>
+  </div>
+</div>
+
+<script src="../config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = (c, t) => t > 0 ? Math.round(c / t * 100) : 0;
+let sb = null, currentUser = null;
+let exams = [];            // {id,university,faculty,round,subject,exam_date,memo,sections:[{label,correct,total,note,split,units:[{unit,correct,total}]}]}
+let settings = { graph_groups: [], graph_order: [] };
+let tableReady = false;
+let reorderMode = false;
+let editingId = null;
+let undoTimer = null, errorTimer = null;
+
+/* ---------- バー・エラー ---------- */
+function showUndoBar(msg, fn){
+  $("undoMsg").textContent = msg;
+  $("undoBar").hidden = false;
+  $("undoBtn").onclick = async () => { $("undoBar").hidden = true; await fn(); };
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => { $("undoBar").hidden = true; }, 20000);
+}
+$("undoClose").onclick = () => { $("undoBar").hidden = true; };
+function showError(msg){
+  $("errorMsg").textContent = msg;
+  $("errorBanner").hidden = false;
+  clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => { $("errorBanner").hidden = true; }, 12000);
+}
+$("errorClose").onclick = () => { $("errorBanner").hidden = true; };
+
+/* ---------- ダイアログ ---------- */
+let dialogResolve = null;
+function openDialog(title, bodyHTML, okLabel){
+  $("dialogTitle").textContent = title;
+  $("dialogBody").innerHTML = bodyHTML;
+  $("dialogOk").textContent = okLabel || "OK";
+  $("dialogOverlay").hidden = false;
+  return new Promise((res) => { dialogResolve = res; });
+}
+function closeDialog(val){
+  $("dialogOverlay").hidden = true;
+  if (dialogResolve){ const r = dialogResolve; dialogResolve = null; r(val); }
+}
+$("dialogCancel").onclick = () => closeDialog(false);
+$("dialogOk").onclick = () => closeDialog(true);
+async function confirmDialog(title, text, okLabel){
+  return openDialog(title, "<p>" + esc(text) + "</p>", okLabel);
+}
+async function promptDialog(title, label, initial, okLabel){
+  const p = openDialog(title, '<label class="field">' + esc(label) +
+    '<input type="text" id="dialogInput" value="' + esc(initial || "") + '"></label>', okLabel || "保存する");
+  setTimeout(() => { const i = $("dialogInput"); if (i) i.focus(); }, 50);
+  const ok = await p;
+  if (!ok) return null;
+  const v = $("dialogInput").value.trim();
+  return v || null;
+}
+
+/* ---------- データ読み込み ---------- */
+function isMissingTable(e){
+  const s = String((e && (e.message || e.code)) || "");
+  return /score_exams|score_settings/.test(s) && /(does not exist|not find|schema cache|42P01|PGRST205)/i.test(s);
+}
+async function loadData(){
+  const [ex, st] = await Promise.all([
+    sb.from("score_exams").select("*").order("exam_date", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }),
+    sb.from("score_settings").select("*").maybeSingle()
+  ]);
+  if (ex.error || st.error){
+    const e = ex.error || st.error;
+    if (isMissingTable(e)){ tableReady = false; $("setupSection").hidden = false; exams = []; renderAll(); return false; }
+    throw e;
+  }
+  tableReady = true;
+  $("setupSection").hidden = true;
+  exams = ex.data || [];
+  settings = st.data ? { graph_groups: st.data.graph_groups || [], graph_order: st.data.graph_order || [] }
+                      : { graph_groups: [], graph_order: [] };
+  renderAll();
+  return true;
+}
+async function loadDataOrBanner(){
+  try { await loadData(); }
+  catch (e){ showError("データを読み込めませんでした。通信を確認して「↻ 更新」を押してください。"); }
+}
+async function saveSettings(prev, undoMsg){
+  const { error } = await sb.from("score_settings").upsert({
+    user_id: currentUser.id, graph_groups: settings.graph_groups, graph_order: settings.graph_order,
+    updated_at: new Date().toISOString()
+  });
+  if (error){ settings = prev; renderAll(); showError("保存に失敗しました。もう一度お試しください。"); return false; }
+  renderAll();
+  if (prev && undoMsg){
+    showUndoBar(undoMsg, async () => {
+      const cur = JSON.parse(JSON.stringify(settings));
+      settings = prev;
+      await saveSettings(cur, "元に戻しました。");
+    });
+  }
+  return true;
+}
+const snapSettings = () => JSON.parse(JSON.stringify(settings));
+
+/* ---------- 集計 ---------- */
+function unitTotals(){
+  const map = new Map();
+  for (const ex of exams){
+    for (const sec of (ex.sections || [])){
+      for (const u of (sec.units || [])){
+        if (!u.unit) continue;
+        const cur = map.get(u.unit) || { unit: u.unit, correct: 0, total: 0, byExam: [] };
+        cur.correct += Number(u.correct) || 0;
+        cur.total += Number(u.total) || 0;
+        cur.byExam.push({ exam: examName(ex) + " " + (sec.label || ""), correct: Number(u.correct) || 0, total: Number(u.total) || 0 });
+        map.set(u.unit, cur);
+      }
+    }
+  }
+  return map;
+}
+function examName(ex){
+  return [ex.university, ex.faculty, ex.round, ex.subject].filter(Boolean).join(" ");
+}
+function graphBars(){
+  const totals = unitTotals();
+  const grouped = new Set();
+  const bars = [];
+  for (const g of settings.graph_groups){
+    const members = (g.units || []).filter((u) => totals.has(u));
+    if (members.length < 2) continue;
+    let c = 0, t = 0;
+    const detail = members.map((u) => { const x = totals.get(u); c += x.correct; t += x.total; grouped.add(u); return x; });
+    bars.push({ name: g.name, correct: c, total: t, isGroup: true, members: detail, groupUnits: g.units.slice() });
+  }
+  for (const x of totals.values()){
+    if (grouped.has(x.unit)) continue;
+    bars.push({ name: x.unit, correct: x.correct, total: x.total, isGroup: false, members: [x] });
+  }
+  const order = settings.graph_order || [];
+  bars.sort((a, b) => {
+    const ia = order.indexOf(a.name), ib = order.indexOf(b.name);
+    if (ia >= 0 && ib >= 0) return ia - ib;
+    if (ia >= 0) return -1;
+    if (ib >= 0) return 1;
+    return pct(a.correct, a.total) - pct(b.correct, b.total) || a.name.localeCompare(b.name, "ja");
+  });
+  return bars;
+}
+function barHTML(name, correct, total, extra){
+  const p = pct(correct, total);
+  const weak = p < 60;
+  const width = total > 0 && correct === 0 ? 4 : p; // 0%でも小さい赤バー
+  return '<div class="bar-row" data-bar="' + esc(name) + '" data-correct="' + correct + '" data-total="' + total + '">' +
+    '<div class="bar-name">' + esc(name) + (weak ? '<span class="badge">苦手</span>' : "") + (extra || "") + "</div>" +
+    '<div class="bar-track"><div class="bar-fill' + (weak ? " weak" : "") + '" style="width:' + width + '%"></div></div>' +
+    '<div class="bar-val">' + correct + "/" + total + "（" + p + "%）</div></div>";
+}
+function bubbleTextForBar(bar){
+  let s = bar.name + "：" + bar.total + "問中" + bar.correct + "問正解（" + pct(bar.correct, bar.total) + "%）";
+  if (bar.isGroup){
+    s += "\n" + bar.members.map((m) => "・" + m.unit + " " + m.correct + "/" + m.total + "（" + pct(m.correct, m.total) + "%）").join("\n");
+  } else if (bar.members[0] && bar.members[0].byExam.length > 1){
+    s += "\n" + bar.members[0].byExam.map((b) => "・" + b.exam + " " + b.correct + "/" + b.total).join("\n");
+  }
+  return s;
+}
+
+/* ---------- グラフ表示・操作 ---------- */
+let currentBars = [];
+function renderGraph(){
+  currentBars = graphBars();
+  const box = $("graphList");
+  if (!currentBars.length){
+    box.innerHTML = '<p class="empty">まだ記録がありません。下の「Museから取り込む」か「試験を記録」から追加してください。</p>';
+    return;
+  }
+  box.innerHTML = currentBars.map((bar, i) => {
+    let tools = "";
+    if (reorderMode){
+      tools = '<div class="bar-tools">' +
+        '<button type="button" data-act="up" data-i="' + i + '">↑ 上へ</button>' +
+        '<button type="button" data-act="down" data-i="' + i + '">↓ 下へ</button></div>';
+    } else {
+      tools = '<div class="bar-tools">' +
+        '<button type="button" data-act="rename" data-i="' + i + '">名前変更</button>' +
+        (bar.isGroup
+          ? '<button type="button" data-act="editgroup" data-i="' + i + '">合算を編集</button>' +
+            '<button type="button" data-act="ungroup" data-i="' + i + '">合算を解除</button>'
+          : "") +
+        "</div>";
+    }
+    return barHTML(bar.name, bar.correct, bar.total,
+      bar.isGroup ? '<span class="badge group">合算</span>' : "") + tools;
+  }).join("");
+  box.querySelectorAll(".bar-row").forEach((row, i) => attachLongPress(row, () => bubbleTextForBar(currentBars[i])));
+  box.querySelectorAll("[data-act]").forEach((btn) => {
+    btn.onclick = () => graphAction(btn.dataset.act, Number(btn.dataset.i));
+  });
+  $("reorderBtn").classList.toggle("active", reorderMode);
+  $("reorderBtn").textContent = reorderMode ? "並べ替えを終わる" : "並べ替え";
+}
+async function graphAction(act, i){
+  const bar = currentBars[i];
+  if (!bar) return;
+  if (act === "up" || act === "down"){
+    const names = currentBars.map((b) => b.name);
+    const j = act === "up" ? i - 1 : i + 1;
+    if (j < 0 || j >= names.length) return;
+    const prev = snapSettings();
+    [names[i], names[j]] = [names[j], names[i]];
+    settings.graph_order = names;
+    await saveSettings(prev, "並び順を変えました。");
+    return;
+  }
+  if (act === "rename"){
+    const name = await promptDialog("名前変更", "新しい名前", bar.name);
+    if (!name || name === bar.name) return;
+    if (bar.isGroup){
+      if (settings.graph_groups.some((g) => g.name === name) ||
+          [...unitTotals().keys()].includes(name)){ showError("その名前は既に使われています。"); return; }
+      const prev = snapSettings();
+      settings.graph_groups = settings.graph_groups.map((g) => g.name === bar.name ? { ...g, name } : g);
+      settings.graph_order = settings.graph_order.map((n) => n === bar.name ? name : n);
+      await saveSettings(prev, "合算バーの名前を変えました。");
+    } else {
+      if ([...unitTotals().keys()].includes(name) ||
+          settings.graph_groups.some((g) => g.name === name)){ showError("その名前は既に使われています。"); return; }
+      const ok = await confirmDialog("名前変更",
+        "単元「" + bar.name + "」を「" + name + "」に変えます。全ての試験の記録で名前が変わります。", "変更する");
+      if (!ok) return;
+      await renameUnitEverywhere(bar.name, name);
+    }
+    return;
+  }
+  if (act === "ungroup"){
+    const prev = snapSettings();
+    settings.graph_groups = settings.graph_groups.filter((g) => g.name !== bar.name);
+    await saveSettings(prev, "合算を解除しました。");
+    return;
+  }
+  if (act === "editgroup"){
+    await editGroupDialog(bar);
+  }
+}
+async function renameUnitEverywhere(oldName, newName){
+  const affected = exams.filter((ex) => (ex.sections || []).some((s) => (s.units || []).some((u) => u.unit === oldName)));
+  const before = JSON.parse(JSON.stringify(affected));
+  const prevSettings = snapSettings();
+  try {
+    for (const ex of affected){
+      const sections = ex.sections.map((s) => ({ ...s, units: (s.units || []).map((u) => u.unit === oldName ? { ...u, unit: newName } : u) }));
+      const { error } = await sb.from("score_exams").update({ sections }).eq("id", ex.id);
+      if (error) throw error;
+      ex.sections = sections;
+    }
+    settings.graph_groups = settings.graph_groups.map((g) => ({ ...g, units: g.units.map((u) => u === oldName ? newName : u) }));
+    settings.graph_order = settings.graph_order.map((n) => n === oldName ? newName : n);
+    const { error } = await sb.from("score_settings").upsert({
+      user_id: currentUser.id, graph_groups: settings.graph_groups, graph_order: settings.graph_order,
+      updated_at: new Date().toISOString() });
+    if (error) throw error;
+    renderAll();
+    showUndoBar("単元名を「" + newName + "」に変えました。", async () => {
+      for (const ex of before){
+        await sb.from("score_exams").update({ sections: ex.sections }).eq("id", ex.id);
+      }
+      settings = prevSettings;
+      await sb.from("score_settings").upsert({
+        user_id: currentUser.id, graph_groups: settings.graph_groups, graph_order: settings.graph_order,
+        updated_at: new Date().toISOString() });
+      await loadDataOrBanner();
+    });
+  } catch (e){
+    showError("名前変更に失敗しました。通信を確認してもう一度お試しください。");
+    await loadDataOrBanner();
+  }
+}
+function unitCheckListHTML(selected){
+  const units = [...unitTotals().keys()].sort((a, b) => a.localeCompare(b, "ja"));
+  if (!units.length) return '<p class="empty">単元がまだありません。</p>';
+  return units.map((u) =>
+    '<label class="unit-check"><input type="checkbox" class="group-unit" value="' + esc(u) + '"' +
+    (selected.includes(u) ? " checked" : "") + ">" + esc(u) + "</label>").join("");
+}
+async function editGroupDialog(bar){
+  const p = openDialog("合算を編集（" + bar.name + "）",
+    '<p class="hint">含める単元を選んでください。1つ以下になると合算は解除されます。</p>' +
+    unitCheckListHTML(bar.groupUnits), "保存する");
+  if (!(await p)) return;
+  const chosen = [...document.querySelectorAll(".group-unit:checked")].map((c) => c.value);
+  const prev = snapSettings();
+  if (chosen.length < 2){
+    settings.graph_groups = settings.graph_groups.filter((g) => g.name !== bar.name);
+    await saveSettings(prev, "合算を解除しました。");
+  } else {
+    settings.graph_groups = settings.graph_groups.map((g) => g.name === bar.name ? { ...g, units: chosen } : g);
+    await saveSettings(prev, "合算の単元を変えました。");
+  }
+}
+$("groupBtn").onclick = async () => {
+  const totals = unitTotals();
+  if (totals.size < 2){ showError("合算するには単元が2つ以上必要です。"); return; }
+  const p = openDialog("単元を合算する",
+    '<label class="field">合算バーの名前<input type="text" id="groupName" placeholder="例：中国史"></label>' +
+    '<p class="hint">含める単元を2つ以上選んでください。</p>' + unitCheckListHTML([]), "合算する");
+  setTimeout(() => { const i = $("groupName"); if (i) i.focus(); }, 50);
+  if (!(await p)) return;
+  const name = $("groupName").value.trim();
+  const chosen = [...document.querySelectorAll(".group-unit:checked")].map((c) => c.value);
+  if (!name){ showError("合算バーの名前を入れてください。"); return; }
+  if (chosen.length < 2){ showError("単元を2つ以上選んでください。"); return; }
+  if (totals.has(name) || settings.graph_groups.some((g) => g.name === name)){
+    showError("その名前は既に使われています。"); return;
+  }
+  const prev = snapSettings();
+  // 既存グループに入っている単元はそちらから外す（1つ以下になったら解除）
+  settings.graph_groups = settings.graph_groups
+    .map((g) => ({ ...g, units: g.units.filter((u) => !chosen.includes(u)) }))
+    .filter((g) => g.units.length >= 2);
+  settings.graph_groups.push({ name, units: chosen });
+  await saveSettings(prev, "「" + name + "」に合算しました。");
+};
+$("reorderBtn").onclick = () => { reorderMode = !reorderMode; renderGraph(); };
+$("sortBtn").onclick = async () => {
+  const ok = await confirmDialog("正答率順に並べる",
+    "単元グラフを正答率の低い順に並べ替えます。今の並び順は上書きされます（元に戻せます）。", "並べ替える");
+  if (!ok) return;
+  const prev = snapSettings();
+  settings.graph_order = graphBars()
+    .slice().sort((a, b) => pct(a.correct, a.total) - pct(b.correct, b.total) || a.name.localeCompare(b.name, "ja"))
+    .map((b) => b.name);
+  await saveSettings(prev, "正答率順に並べました。");
+};
+
+/* ---------- 長押し内訳 ---------- */
+function attachLongPress(row, textFn){
+  let timer = null, shown = false;
+  const show = () => {
+    const b = $("bubble");
+    b.textContent = textFn();
+    b.hidden = false;
+    const r = row.getBoundingClientRect();
+    b.style.left = Math.max(8, Math.min(r.left, innerWidth - b.offsetWidth - 8)) + "px";
+    b.style.top = Math.max(8, r.top - b.offsetHeight - 8) + "px";
+    document.querySelectorAll(".bar-row").forEach((x) => x.classList.toggle("dim", x !== row));
+    shown = true;
+  };
+  const hide = () => {
+    clearTimeout(timer);
+    if (shown){ $("bubble").hidden = true; shown = false;
+      document.querySelectorAll(".bar-row.dim").forEach((x) => x.classList.remove("dim")); }
+  };
+  row.addEventListener("pointerdown", () => { timer = setTimeout(show, 450); });
+  row.addEventListener("pointerup", hide);
+  row.addEventListener("pointerleave", hide);
+  row.addEventListener("pointercancel", hide);
+  row.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+
+/* ---------- 試験一覧 ---------- */
+function renderExams(){
+  const box = $("examList");
+  if (!exams.length){
+    box.innerHTML = '<p class="empty">まだ記録がありません。</p>';
+    return;
+  }
+  box.innerHTML = exams.map((ex) => {
+    let c = 0, t = 0;
+    const secs = (ex.sections || []).map((sec) => {
+      c += Number(sec.correct) || 0; t += Number(sec.total) || 0;
+      const unitNames = (sec.units || []).map((u) => u.unit).join("・");
+      return barHTML((sec.label || "大問") + (unitNames ? " " + unitNames : ""), Number(sec.correct) || 0, Number(sec.total) || 0) +
+        (sec.note ? '<p class="section-note">' + esc(sec.note) + "</p>" : "");
+    }).join("");
+    return '<div class="exam-card"><div class="exam-head">' +
+      '<div class="exam-title">' + esc(examName(ex)) +
+      '<div class="exam-meta">' + esc(ex.exam_date || "日付なし") + (ex.memo ? "　" + esc(ex.memo) : "") + "</div></div>" +
+      '<div class="exam-total">' + c + "/" + t + "（" + pct(c, t) + "%）</div></div>" +
+      secs +
+      '<div class="row" style="margin-top:8px">' +
+      '<button type="button" class="small" data-edit="' + ex.id + '">編集</button>' +
+      '<button type="button" class="small danger" data-del="' + ex.id + '">削除</button></div></div>';
+  }).join("");
+  box.querySelectorAll(".bar-row").forEach((row) => attachLongPress(row, () =>
+    row.dataset.bar + "：" + row.dataset.total + "問中" + row.dataset.correct + "問正解（" +
+    pct(Number(row.dataset.correct), Number(row.dataset.total)) + "%）"));
+  box.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => startEdit(b.dataset.edit));
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => deleteExam(b.dataset.del));
+  // 単元候補
+  $("unitCandidates").innerHTML = [...unitTotals().keys()]
+    .sort((a, b) => a.localeCompare(b, "ja"))
+    .map((u) => '<option value="' + esc(u) + '">').join("");
+}
+async function deleteExam(id){
+  const ex = exams.find((e) => e.id === id);
+  if (!ex) return;
+  const ok = await confirmDialog("試験を削除", "「" + examName(ex) + "」を削除します。削除後も「元に戻す」で戻せます。", "削除する");
+  if (!ok) return;
+  const { error } = await sb.from("score_exams").delete().eq("id", id);
+  if (error){ showError("削除に失敗しました。もう一度お試しください。"); return; }
+  exams = exams.filter((e) => e.id !== id);
+  renderAll();
+  showUndoBar("「" + examName(ex) + "」を削除しました。", async () => {
+    const { error: e2 } = await sb.from("score_exams").insert(ex);
+    if (e2){ showError("元に戻せませんでした。"); return; }
+    await loadDataOrBanner();
+  });
+}
+function renderAll(){ renderGraph(); renderExams(); }
+
+/* ---------- 入力フォーム ---------- */
+const DRAFT_KEY = "scoreTrackerDraft";
+let sectionSeq = 0;
+function partHTML(part){
+  part = part || {};
+  return '<div class="part-box">' +
+    '<div class="grid3">' +
+    '<label class="field">単元名<input type="text" class="p-unit" list="unitCandidates" value="' + esc(part.unit || "") + '" placeholder="例：文化史"></label>' +
+    '<label class="field">正解数<input type="number" class="p-correct" min="0" inputmode="numeric" value="' + esc(part.correct == null ? "" : part.correct) + '"></label>' +
+    '<label class="field">問題数<input type="number" class="p-total" min="0" inputmode="numeric" value="' + esc(part.total == null ? "" : part.total) + '"></label>' +
+    "</div>" +
+    '<button type="button" class="small danger remove-part">この単元を消す</button></div>';
+}
+function sectionHTML(sec){
+  sec = sec || {};
+  const units = (sec.units && sec.units.length) ? sec.units : [{ unit: "", correct: "", total: "" }];
+  const split = !!sec.split;
+  return '<div class="sec-box">' +
+    '<div class="grid3">' +
+    '<label class="field">大問<input type="text" class="s-label" value="' + esc(sec.label || "") + '" placeholder="例：大問I"></label>' +
+    '<label class="field">正解数<input type="number" class="s-correct" min="0" inputmode="numeric" value="' + esc(sec.correct == null ? "" : sec.correct) + '"></label>' +
+    '<label class="field">問題数<input type="number" class="s-total" min="0" inputmode="numeric" value="' + esc(sec.total == null ? "" : sec.total) + '"></label>' +
+    "</div>" +
+    '<label class="checkline"><input type="checkbox" class="s-split"' + (split ? " checked" : "") + ">単元に分けて記録する</label>" +
+    '<div class="parts">' + units.map(partHTML).join("") + "</div>" +
+    '<div class="row"><button type="button" class="small add-part">＋ 単元を追加</button>' +
+    '<button type="button" class="small danger remove-section">この大問を消す</button></div>' +
+    '<label class="field" style="margin-top:10px">メモ（任意）<input type="text" class="s-note" value="' + esc(sec.note || "") + '"></label>' +
+    "</div>";
+}
+function refreshSectionBoxes(){
+  document.querySelectorAll("#sectionBoxes .sec-box").forEach((box) => {
+    const split = box.querySelector(".s-split").checked;
+    box.querySelector(".parts").style.display = "";
+    box.querySelector(".add-part").style.display = split ? "" : "none";
+    box.querySelectorAll(".remove-part").forEach((b) => b.style.display = split ? "" : "none");
+    if (!split){
+      const parts = box.querySelectorAll(".part-box");
+      parts.forEach((p, i) => { if (i > 0) p.remove(); });
+    }
+  });
+}
+function bindFormEvents(){
+  $("sectionBoxes").querySelectorAll(".s-split").forEach((c) => c.onchange = () => { refreshSectionBoxes(); saveDraft(); });
+  $("sectionBoxes").querySelectorAll(".add-part").forEach((b) => b.onclick = () => {
+    b.closest(".sec-box").querySelector(".parts").insertAdjacentHTML("beforeend", partHTML());
+    bindFormEvents(); refreshSectionBoxes(); saveDraft();
+  });
+  $("sectionBoxes").querySelectorAll(".remove-part").forEach((b) => b.onclick = () => {
+    const before = collectForm();
+    b.closest(".part-box").remove(); saveDraft();
+    showUndoBar("単元を消しました。", async () => { fillForm(before); });
+  });
+  $("sectionBoxes").querySelectorAll(".remove-section").forEach((b) => b.onclick = () => {
+    const before = collectForm();
+    b.closest(".sec-box").remove(); saveDraft();
+    showUndoBar("大問を消しました。", async () => { fillForm(before); });
+  });
+}
+function collectForm(){
+  const sections = [...document.querySelectorAll("#sectionBoxes .sec-box")].map((box) => {
+    const split = box.querySelector(".s-split").checked;
+    const units = [...box.querySelectorAll(".part-box")].map((p) => ({
+      unit: p.querySelector(".p-unit").value.trim(),
+      correct: p.querySelector(".p-correct").value,
+      total: p.querySelector(".p-total").value
+    }));
+    return {
+      label: box.querySelector(".s-label").value.trim(),
+      correct: box.querySelector(".s-correct").value,
+      total: box.querySelector(".s-total").value,
+      note: box.querySelector(".s-note").value.trim(),
+      split, units: split ? units : units.slice(0, 1)
+    };
+  });
+  return {
+    university: $("fUniversity").value.trim(), faculty: $("fFaculty").value.trim(),
+    round: $("fRound").value.trim(), subject: $("fSubject").value.trim(),
+    exam_date: $("fDate").value || null, memo: $("fMemo").value.trim(), sections
+  };
+}
+function formHasContent(f){
+  if (f.university || f.faculty || f.round || f.subject || f.memo) return true;
+  return f.sections.some((s) => s.label || s.correct !== "" || s.total !== "" || s.note ||
+    s.units.some((u) => u.unit || u.correct !== "" || u.total !== ""));
+}
+function saveDraft(){
+  if (editingId) return; // 編集中は下書きにしない
+  const f = collectForm();
+  if (!formHasContent(f)) return; // 空で上書きしない
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(f)); } catch (e) {}
+  $("draftMsg").textContent = "入力途中の内容はこの端末に自動保存されています。";
+  $("draftDiscard").hidden = false;
+}
+function clearDraft(){
+  try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  $("draftMsg").textContent = "";
+  $("draftDiscard").hidden = true;
+}
+function fillForm(f){
+  $("fUniversity").value = f.university || "";
+  $("fFaculty").value = f.faculty || "";
+  $("fRound").value = f.round || "";
+  $("fSubject").value = f.subject || "";
+  $("fDate").value = f.exam_date || "";
+  $("fMemo").value = f.memo || "";
+  const secs = (f.sections && f.sections.length) ? f.sections : [{}];
+  $("sectionBoxes").innerHTML = secs.map(sectionHTML).join("");
+  bindFormEvents(); refreshSectionBoxes();
+}
+function resetForm(){
+  editingId = null;
+  $("formHeading").textContent = "➕ 試験を記録";
+  $("formSubmit").textContent = "保存する";
+  $("formCancel").hidden = true;
+  $("formMsg").textContent = "";
+  fillForm({ sections: [{}] });
+}
+$("addSectionBtn").onclick = () => {
+  $("sectionBoxes").insertAdjacentHTML("beforeend", sectionHTML());
+  bindFormEvents(); refreshSectionBoxes(); saveDraft();
+};
+$("examForm").addEventListener("input", saveDraft);
+$("draftDiscard").onclick = async () => {
+  const before = collectForm();
+  clearDraft(); resetForm();
+  showUndoBar("下書きを消しました。", async () => { fillForm(before); saveDraft(); });
+};
+$("formCancel").onclick = () => { resetForm(); restoreDraftIfAny(); };
+function restoreDraftIfAny(){
+  let raw = null;
+  try { raw = localStorage.getItem(DRAFT_KEY); } catch (e) {}
+  if (!raw) return;
+  try {
+    const f = JSON.parse(raw);
+    if (formHasContent(f)){
+      fillForm(f);
+      $("draftMsg").textContent = "前回の入力途中の内容を復元しました。";
+      $("draftDiscard").hidden = false;
+    }
+  } catch (e) {}
+}
+function startEdit(id){
+  const ex = exams.find((e) => e.id === id);
+  if (!ex) return;
+  editingId = id;
+  $("formHeading").textContent = "✏️ 試験を編集";
+  $("formSubmit").textContent = "変更を保存する";
+  $("formCancel").hidden = false;
+  fillForm(ex);
+  $("formSection").scrollIntoView({ behavior: "smooth" });
+}
+function validateAndBuild(f){
+  if (!f.university) return { error: "大学を入れてください。" };
+  if (!f.subject) return { error: "科目を入れてください。" };
+  if (!f.sections.length) return { error: "大問を1つ以上入れてください。" };
+  const sections = [];
+  for (const s of f.sections){
+    const correct = Number(s.correct), total = Number(s.total);
+    if (!s.label) return { error: "大問の名前（例：大問I）を入れてください。" };
+    if (s.correct === "" || s.total === "" || !(total > 0) || correct < 0 || correct > total)
+      return { error: s.label + " の正解数・問題数を確認してください。" };
+    const units = [];
+    for (const u of s.units){
+      const uc = Number(u.correct), ut = Number(u.total);
+      if (!u.unit) return { error: s.label + " の単元名を入れてください。" };
+      if (s.split){
+        if (u.correct === "" || u.total === "" || !(ut > 0) || uc < 0 || uc > ut)
+          return { error: s.label + "「" + u.unit + "」の正解数・問題数を確認してください。" };
+        units.push({ unit: u.unit, correct: uc, total: ut });
+      } else {
+        units.push({ unit: u.unit, correct, total });
+      }
+    }
+    if (s.split){
+      const sc = units.reduce((a, u) => a + u.correct, 0);
+      const st = units.reduce((a, u) => a + u.total, 0);
+      if (sc !== correct || st !== total)
+        return { error: s.label + " は単元の合計（" + sc + "/" + st + "）が大問の合計（" + correct + "/" + total + "）と合いません。" };
+    }
+    sections.push({ label: s.label, correct, total, note: s.note || null, split: !!s.split, units });
+  }
+  return { data: { university: f.university, faculty: f.faculty || null, round: f.round || null,
+    subject: f.subject, exam_date: f.exam_date, memo: f.memo || null, sections } };
+}
+$("examForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!tableReady){ showError("まだ準備が終わっていません。SQLを実行してから保存してください。"); return; }
+  const built = validateAndBuild(collectForm());
+  if (built.error){ $("formMsg").textContent = built.error; return; }
+  $("formMsg").textContent = "";
+  $("formSubmit").disabled = true;
+  try {
+    if (editingId){
+      const before = JSON.parse(JSON.stringify(exams.find((e) => e.id === editingId)));
+      const { error } = await sb.from("score_exams").update(built.data).eq("id", editingId);
+      if (error) throw error;
+      const id = editingId;
+      resetForm(); restoreDraftIfAny();
+      await loadDataOrBanner();
+      showUndoBar("変更を保存しました。", async () => {
+        const { id: _id, user_id: _u, created_at: _c, ...rest } = before;
+        await sb.from("score_exams").update(rest).eq("id", id);
+        await loadDataOrBanner();
+      });
+    } else {
+      const { data, error } = await sb.from("score_exams").insert(built.data).select().single();
+      if (error) throw error;
+      clearDraft(); resetForm();
+      await loadDataOrBanner();
+      showUndoBar("試験を記録しました。", async () => {
+        await sb.from("score_exams").delete().eq("id", data.id);
+        await loadDataOrBanner();
+      });
+    }
+  } catch (e){
+    showError("保存に失敗しました。通信を確認してもう一度お試しください。");
+  } finally {
+    $("formSubmit").disabled = false;
+  }
+});
+
+/* ---------- 取り込み ---------- */
+$("importBtn").onclick = async () => {
+  const msg = $("importMsg");
+  if (!tableReady){ msg.textContent = "まだ準備が終わっていません。SQLを実行してから取り込んでください。"; return; }
+  let payload;
+  try { payload = JSON.parse($("importCode").value.trim()); }
+  catch (e){ msg.textContent = "コードの形が正しくありません。貼り直してください。"; return; }
+  const rows = Array.isArray(payload.exams) ? payload.exams : [];
+  if (!rows.length && !payload.settings){ msg.textContent = "取り込むものがありませんでした。"; return; }
+  $("importBtn").disabled = true;
+  try {
+    const existing = new Set(exams.map((e) => e.id));
+    const fresh = rows.filter((r) => r.id && !existing.has(r.id)).map((r) => ({
+      id: r.id, university: r.university, faculty: r.faculty || null, round: r.round || null,
+      subject: r.subject, exam_date: r.exam_date || null, memo: r.memo || null, sections: r.sections || []
+    }));
+    if (fresh.length){
+      const { error } = await sb.from("score_exams").insert(fresh);
+      if (error) throw error;
+    }
+    const prevSettings = snapSettings();
+    let settingsApplied = false;
+    if (payload.settings &&
+        !(settings.graph_groups.length || settings.graph_order.length)){
+      settings = { graph_groups: payload.settings.graph_groups || [],
+                   graph_order: payload.settings.graph_order || [] };
+      const { error } = await sb.from("score_settings").upsert({
+        user_id: currentUser.id, graph_groups: settings.graph_groups,
+        graph_order: settings.graph_order, updated_at: new Date().toISOString() });
+      if (error) throw error;
+      settingsApplied = true;
+    }
+    $("importCode").value = "";
+    msg.textContent = fresh.length
+      ? "取り込み完了。新しく" + fresh.length + "試験が増えました。"
+      : "取り込み完了。新しい試験はありませんでした（既に取り込み済みです）。";
+    await loadDataOrBanner();
+    if (fresh.length || settingsApplied){
+      const ids = fresh.map((r) => r.id);
+      showUndoBar("取り込みを取り消せます。", async () => {
+        if (ids.length) await sb.from("score_exams").delete().in("id", ids);
+        if (settingsApplied){
+          settings = prevSettings;
+          await sb.from("score_settings").upsert({
+            user_id: currentUser.id, graph_groups: settings.graph_groups,
+            graph_order: settings.graph_order, updated_at: new Date().toISOString() });
+        }
+        msg.textContent = "取り込みを取り消しました。";
+        await loadDataOrBanner();
+      });
+    }
+  } catch (e){
+    msg.textContent = "取り込めませんでした。通信を確認してもう一度お試しください。";
+  } finally {
+    $("importBtn").disabled = false;
+  }
+};
+
+/* ---------- テーマ・更新 ---------- */
+function syncThemeBtn(){
+  $("themeBtn").textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙";
+}
+$("themeBtn").onclick = () => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "";
+  try { localStorage.setItem("reviewScheduleTheme", dark ? "dark" : "light"); } catch (e) {}
+  syncThemeBtn();
+};
+$("refreshBtn").onclick = async () => {
+  const btn = $("refreshBtn");
+  btn.disabled = true;
+  btn.textContent = "↻ 更新中…";
+  try {
+    await loadData();
+    const d = new Date();
+    btn.textContent = "✓ 更新済み " + [d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map((n) => String(n).padStart(2, "0")).join(":");
+    setTimeout(() => { btn.textContent = "↻ 更新"; }, 4000);
+  } catch (e){
+    btn.textContent = "↻ 更新";
+    showError("更新に失敗しました。通信を確認してもう一度お試しください。");
+  } finally {
+    btn.disabled = false;
+  }
+};
+$("setupRetryBtn").onclick = () => loadDataOrBanner();
+
+/* ---------- ログイン ---------- */
+$("authForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const msg = $("authMsg");
+  msg.textContent = "";
+  $("authSubmit").disabled = true;
+  try {
+    const { error } = await sb.auth.signInWithPassword({
+      email: $("authEmail").value.trim(), password: $("authPassword").value });
+    if (error) throw error;
+  } catch (e){
+    msg.textContent = "ログインできませんでした。メールアドレスとパスワードを確認してください。";
+  } finally {
+    $("authSubmit").disabled = false;
+  }
+});
+$("logoutBtn").onclick = async () => { await sb.auth.signOut(); };
+function showView(name){
+  $("authView").hidden = name !== "auth";
+  $("appView").hidden = name !== "app";
+}
+async function applySession(session){
+  const user = session ? session.user : null;
+  if (user && currentUser && user.id === currentUser.id) return;
+  currentUser = user;
+  if (!user){ exams = []; showView("auth"); return; }
+  showView("app");
+  syncThemeBtn();
+  await loadDataOrBanner();
+}
+(function init(){
+  resetForm();
+  restoreDraftIfAny();
+  syncThemeBtn();
+  const url = window.SUPABASE_URL || "";
+  const key = window.SUPABASE_ANON_KEY || "";
+  if (!url || !key || !window.supabase){ showView("auth"); return; }
+  sb = window.supabase.createClient(url, key);
+  sb.auth.getSession().then(({ data }) => applySession(data.session));
+  sb.auth.onAuthStateChange((_event, session) => { applySession(session); });
+})();
+
+</script>
+</body>
+</html>
