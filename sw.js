@@ -3,7 +3,7 @@
    オンライン時は裏で新しい版を取りに行く（stale-while-revalidate）ので、
    古い画面に固定されない。次に開いたときに新しい版になる。 */
 "use strict";
-var CACHE = "review-app-v7-20261219";
+var CACHE = "review-app-v12-20261220";
 var PREFIX = "review-app-";
 var PRECACHE = ["./", "./index.html", "./config.js", "./icon.svg", "./offline.js", "./manifest.webmanifest"];
 // このSWが担当するパス。これ以外（他アプリ）には手を出さない。
@@ -45,7 +45,7 @@ self.addEventListener("fetch", function (event) {
   event.respondWith(
     caches.open(CACHE).then(function (cache) {
       return cache.match(req, { ignoreSearch: req.mode === "navigate" }).then(function (cached) {
-        var network = fetch(req).then(function (res) {
+        var network = fetch(req, req.mode === "navigate" ? { cache: "no-cache" } : undefined).then(function (res) {
           if (res && res.ok) cache.put(req, res.clone());
           return res;
         }).catch(function () { return cached; });
