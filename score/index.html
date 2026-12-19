@@ -125,7 +125,8 @@
       <h2 id="graphHeading">📈 単元ごとの正答率</h2>
       <p class="hint">バーを長押しすると「◯問中◯問正解」と内訳が出ます。60%未満は赤で「苦手」です。</p>
       <div class="row" style="margin-bottom:10px">
-        <button type="button" class="small" id="sortBtn">正答率順に並べる</button>
+        <button type="button" class="small" id="sortAscBtn">正答率・低い順</button>
+        <button type="button" class="small" id="sortDescBtn">正答率・高い順</button>
         <button type="button" class="small" id="reorderBtn">並べ替え</button>
         <button type="button" class="small" id="groupBtn">単元を合算する</button>
       </div>
@@ -366,8 +367,26 @@ function bubbleTextForBar(bar){
 
 /* ---------- グラフ表示・操作 ---------- */
 let currentBars = [];
+function sortedBarNames(direction){
+  return currentBars.slice()
+    .sort((a, b) => (direction === "desc"
+      ? pct(b.correct, b.total) - pct(a.correct, a.total)
+      : pct(a.correct, a.total) - pct(b.correct, b.total))
+      || a.name.localeCompare(b.name, "ja"))
+    .map((b) => b.name);
+}
+function updateSortButtons(){
+  const names = currentBars.map((b) => b.name);
+  const matches = (direction) => {
+    const expected = sortedBarNames(direction);
+    return names.length > 1 && names.every((n, i) => n === expected[i]);
+  };
+  $("sortAscBtn").classList.toggle("active", matches("asc"));
+  $("sortDescBtn").classList.toggle("active", matches("desc"));
+}
 function renderGraph(){
   currentBars = graphBars();
+  updateSortButtons();
   const box = $("graphList");
   if (!currentBars.length){
     box.innerHTML = '<p class="empty">まだ記録がありません。下の「Museから取り込む」か「試験を記録」から追加してください。</p>';
@@ -520,16 +539,17 @@ $("groupBtn").onclick = async () => {
   await saveSettings(prev, "「" + name + "」に合算しました。");
 };
 $("reorderBtn").onclick = () => { reorderMode = !reorderMode; renderGraph(); };
-$("sortBtn").onclick = async () => {
+async function sortByAccuracy(direction){
+  const label = direction === "desc" ? "高い順" : "低い順";
   const ok = await confirmDialog("正答率順に並べる",
-    "単元グラフを正答率の低い順に並べ替えます。今の並び順は上書きされます（元に戻せます）。", "並べ替える");
+    "単元グラフを正答率の" + label + "に並べ替えます。今の並び順は上書きされます（元に戻せます）。", "並べ替える");
   if (!ok) return;
   const prev = snapSettings();
-  settings.graph_order = graphBars()
-    .slice().sort((a, b) => pct(a.correct, a.total) - pct(b.correct, b.total) || a.name.localeCompare(b.name, "ja"))
-    .map((b) => b.name);
-  await saveSettings(prev, "正答率順に並べました。");
-};
+  settings.graph_order = sortedBarNames(direction);
+  await saveSettings(prev, "正答率の" + label + "に並べました。");
+}
+$("sortAscBtn").onclick = () => sortByAccuracy("asc");
+$("sortDescBtn").onclick = () => sortByAccuracy("desc");
 
 /* ---------- 長押し内訳 ---------- */
 function attachLongPress(row, textFn){
