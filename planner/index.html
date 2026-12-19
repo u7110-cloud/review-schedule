@@ -61,6 +61,8 @@
   .item-row input[type="checkbox"]{width:26px;height:26px;flex:none;margin-top:2px;accent-color:var(--orange)}
   .item-main{flex:1;min-width:0}
   .item-text{font-weight:600;word-break:break-word}
+  #missionList .item-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  #missionList .item-text.expanded{-webkit-line-clamp:unset;overflow:visible}
   .item-row.done .item-text{color:var(--sub);text-decoration:line-through}
   .item-meta{color:var(--sub);font-size:.82rem;margin-top:2px;word-break:break-word}
   .item-tools{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
@@ -581,6 +583,10 @@ function renderMissions(){
   });
   $("missionList").querySelectorAll("[data-rev-dismiss]").forEach((b) => {
     b.onclick = () => dismissReview(findReview(b.dataset.revDismiss));
+  });
+  $("missionList").querySelectorAll(".item-text").forEach((t) => {
+    t.title = "タップで全文表示";
+    t.onclick = () => t.classList.toggle("expanded");
   });
   attachMissionDrag();
 }
