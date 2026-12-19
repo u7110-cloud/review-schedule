@@ -198,6 +198,7 @@
         </label>
         <div class="row" style="margin-bottom:12px">
           <button type="button" class="small" id="addDefaultBtn">デフォルトに戻す</button>
+          <button type="button" class="small" id="addSaveDefaultBtn">今の間隔をデフォルトにする</button>
           <button type="button" class="small" id="addRestoreBtn" hidden>変更前に戻す</button>
         </div>
         <button type="submit" class="primary" id="addSubmit">登録する</button>
@@ -279,7 +280,22 @@
 <script src="offline.js"></script>
 <script>
 "use strict";
-const DEFAULT_INTERVALS = [1, 3, 7, 14, 28, 42];
+const FALLBACK_INTERVALS = [1, 3, 7, 14, 28, 42];
+let DEFAULT_INTERVALS = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem("reviewDefaultIntervals") || "null");
+    if (Array.isArray(v) && v.length && v.every((n) => Number.isInteger(n) && n > 0)) return v;
+  } catch (e) {}
+  return FALLBACK_INTERVALS.slice();
+})();
+function applyDefaultIntervals(list, saveLocal){
+  DEFAULT_INTERVALS = list.slice();
+  if (saveLocal){
+    try { localStorage.setItem("reviewDefaultIntervals", JSON.stringify(list)); } catch (e) {}
+  }
+  const input = document.getElementById("addIntervals");
+  if (input) input.value = list.join(", ");
+}
 const $ = (id) => document.getElementById(id);
 
 /* ---------- 日付（ローカル日付で扱い、UTCずれを避ける） ---------- */
@@ -761,6 +777,23 @@ function setupIntervalControls(prefix){
 }
 setupIntervalControls("add");
 setupIntervalControls("edit");
+applyDefaultIntervals(DEFAULT_INTERVALS, false);
+let previousDefault = null;
+$("addSaveDefaultBtn").addEventListener("click", async () => {
+  const intervals = parseIntervals($("addIntervals").value);
+  if (!intervals){ showError("復習間隔は「1, 3, 7」のように正の整数で入力してください。"); return; }
+  previousDefault = DEFAULT_INTERVALS.slice();
+  applyDefaultIntervals(intervals, true);
+  showUndoBar("デフォルトを「" + intervals.join(", ") + "」にしました。", async () => {
+    if (!previousDefault) return;
+    applyDefaultIntervals(previousDefault, true);
+    if (sb && currentUser) sb.auth.updateUser({ data: { default_intervals: previousDefault } }).catch(() => {});
+  });
+  if (sb && currentUser){
+    const { error } = await sb.auth.updateUser({ data: { default_intervals: intervals } });
+    if (error) showError("この端末には保存しましたが、他の端末への同期に失敗しました。");
+  }
+});
 
 /* ---------- 登録 ---------- */
 $("addDate").value = todayYMD();
@@ -1043,6 +1076,10 @@ async function applySession(session){
     completions = [];
     showView("auth");
     return;
+  }
+  const saved = user.user_metadata && user.user_metadata.default_intervals;
+  if (Array.isArray(saved) && saved.length && saved.every((n) => Number.isInteger(n) && n > 0)){
+    applyDefaultIntervals(saved, true);
   }
   $("todayLabel").textContent = fmtJP(todayYMD());
   showView("app");
