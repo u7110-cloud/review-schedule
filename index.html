@@ -58,7 +58,7 @@
   button.danger{color:var(--red); border-color:#fecaca}
   button.ghost{border:none; background:none; color:var(--blue); min-height:44px}
   input[type="text"],input[type="email"],input[type="password"],input[type="date"],
-  input[type="search"],textarea{
+  input[type="search"],input#searchInput,textarea{
     font:inherit; width:100%; min-height:48px; padding:10px 12px;
     border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink)}
   textarea{min-height:64px; resize:vertical}
@@ -220,7 +220,7 @@
         <h3>🗑 削除した科目</h3>
         <div id="trashList"></div>
       </div>
-      <input type="search" id="searchInput" placeholder="🔍 タイトル・メモで検索">
+      <input type="text" inputmode="search" autocomplete="on" autocorrect="on" id="searchInput" placeholder="🔍 タイトル・メモで検索">
       <div class="filters" role="group" aria-label="絞り込み">
         <button type="button" data-filter="all" class="active">すべて</button>
         <button type="button" data-filter="doing">進行中</button>
