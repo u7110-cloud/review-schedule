@@ -3,9 +3,9 @@
    オンライン時は裏で新しい版を取りに行く（stale-while-revalidate）ので、
    古い画面に固定されない。次に開いたときに新しい版になる。 */
 "use strict";
-var CACHE = "planner-app-v3-20261219";
+var CACHE = "planner-app-v4-20261219";
 var PREFIX = "planner-app-";
-var PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "../config.js", "./icon.svg", "../icon-planner.png", "../offline.js"];
+var PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "../config.js", "./icon.svg", "../offline.js"];
 // このSWが担当するパス。これ以外（他アプリ）には手を出さない。
 var SCOPE_PATH = "/review-schedule/planner/";
 var EXCLUDE = [];
