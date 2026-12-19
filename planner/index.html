@@ -53,6 +53,10 @@
   /* リスト行 */
   .item-row{display:flex;gap:10px;align-items:flex-start;padding:10px 6px;border-bottom:1px solid var(--line)}
   .item-row:last-child{border-bottom:none}
+  .item-row[data-entry-key]{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .item-row.dragging{position:relative;z-index:5;background:var(--card);box-shadow:0 10px 24px rgba(0,0,0,.35);border-radius:12px;opacity:.95}
+  .item-row.drop-before{box-shadow:inset 0 3px 0 var(--orange)}
+  .item-row.drop-after{box-shadow:inset 0 -3px 0 var(--orange)}
   .item-row input[type="checkbox"]{width:26px;height:26px;flex:none;margin-top:2px;accent-color:var(--orange)}
   .item-main{flex:1;min-width:0}
   .item-text{font-weight:600;word-break:break-word}
@@ -519,7 +523,7 @@ function renderMissions(){
   const html = ordered.map((e, i) => {
     if (e.kind === "manual"){
       const m = e.mission;
-      return '<div class="item-row' + (m.done ? " done" : "") + '">' +
+      return '<div class="item-row' + (m.done ? " done" : "") + '" data-entry-key="' + entryKey(e) + '">' +
         '<input type="checkbox" data-mis-check="' + m.id + '"' + (m.done ? " checked" : "") +
           ' aria-label="完了にする">' +
         '<div class="item-main"><div class="item-text">' + esc(m.text) + "</div></div>" +
@@ -533,7 +537,7 @@ function renderMissions(){
     const meta = e.done
       ? e.days + "日後の復習・完了"
       : e.days + "日後の復習（予定 " + fmtJP(e.due) + "）";
-    return '<div class="item-row' + (e.done ? " done" : "") + '">' +
+    return '<div class="item-row' + (e.done ? " done" : "") + '" data-entry-key="' + entryKey(e) + '">' +
       '<input type="checkbox" data-rev-check="' + key + '"' + (e.done ? " checked" : "") +
         ' aria-label="復習を完了にする">' +
       '<div class="item-main"><div class="item-text">' + esc(e.item.title) + " 復習 " +
@@ -574,6 +578,84 @@ function renderMissions(){
   });
   $("missionList").querySelectorAll("[data-rev-dismiss]").forEach((b) => {
     b.onclick = () => dismissReview(findReview(b.dataset.revDismiss));
+  });
+  attachMissionDrag();
+}
+function attachMissionDrag(){
+  const list = $("missionList");
+  list.querySelectorAll(".item-row[data-entry-key]").forEach((row) => {
+    let timer = null, dragging = false, startY = 0, startIndex = 0, targetIndex = 0, rowH = 0;
+    const rows = () => Array.from(list.querySelectorAll(".item-row[data-entry-key]"));
+    const clearMarks = () => rows().forEach((r) => r.classList.remove("drop-before", "drop-after"));
+    const cancel = () => {
+      clearTimeout(timer); timer = null;
+      if (dragging){
+        dragging = false;
+        row.classList.remove("dragging");
+        row.style.transform = "";
+        clearMarks();
+      }
+    };
+    row.addEventListener("pointerdown", (ev) => {
+      if (ev.target.closest("button, input, a, textarea, select")) return;
+      startY = ev.clientY;
+      const all = rows();
+      startIndex = all.indexOf(row);
+      targetIndex = startIndex;
+      rowH = row.offsetHeight || 56;
+      timer = setTimeout(() => {
+        dragging = true;
+        row.classList.add("dragging");
+        if (navigator.vibrate) navigator.vibrate(30);
+      }, 350);
+    });
+    row.addEventListener("pointermove", (ev) => {
+      if (!dragging){
+        if (timer && Math.abs(ev.clientY - startY) > 12){ clearTimeout(timer); timer = null; }
+        return;
+      }
+      ev.preventDefault();
+      const dy = ev.clientY - startY;
+      row.style.transform = "translateY(" + dy + "px)";
+      const all = rows();
+      targetIndex = Math.max(0, Math.min(all.length - 1, startIndex + Math.round(dy / rowH)));
+      clearMarks();
+      if (targetIndex !== startIndex){
+        all[targetIndex].classList.add(targetIndex < startIndex ? "drop-before" : "drop-after");
+      }
+    });
+    row.addEventListener("touchmove", (ev) => { if (dragging) ev.preventDefault(); }, { passive: false });
+    const finish = () => {
+      clearTimeout(timer); timer = null;
+      if (!dragging) return;
+      dragging = false;
+      row.classList.remove("dragging");
+      row.style.transform = "";
+      clearMarks();
+      if (targetIndex === startIndex) return;
+      const { all } = missionEntries();
+      const keys = orderedEntries(all).map(entryKey);
+      const before = keys.slice();
+      const key = row.dataset.entryKey;
+      const from = keys.indexOf(key);
+      if (from < 0) return;
+      keys.splice(from, 1);
+      keys.splice(targetIndex, 0, key);
+      const map = loadMissionOrder();
+      map[viewDate] = keys;
+      saveMissionOrder(map);
+      renderMissions();
+      const e = orderedEntries(all)[from];
+      const label = e && e.kind === "manual" ? e.mission.text : (e ? e.item.title + " 復習" : "");
+      showUndoBar("「" + label + "」を移動しました。", () => {
+        const m2 = loadMissionOrder();
+        m2[viewDate] = before;
+        saveMissionOrder(m2);
+        renderMissions();
+      });
+    };
+    row.addEventListener("pointerup", finish);
+    row.addEventListener("pointercancel", cancel);
   });
 }
 function ringSVG(){
