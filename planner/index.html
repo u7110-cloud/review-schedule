@@ -460,28 +460,75 @@ function missionEntries(){
   const review = reviewMissionsFor(viewDate, reviewItems, reviewCompletions, dismissals);
   return { manual, review, all: manual.concat(review) };
 }
+function entryKey(e){
+  return e.kind === "manual" ? "m:" + e.mission.id
+    : "r:" + e.item.id + "|" + e.intervalIndex + "|" + e.item.cycle_number;
+}
+function loadMissionOrder(){
+  try { return JSON.parse(localStorage.getItem("plannerMissionOrder") || "{}") || {}; }
+  catch (e) { return {}; }
+}
+function saveMissionOrder(map){
+  // 古い日付は捨てる（14日より前）
+  const cutoff = addDays(todayYMD(), -14);
+  for (const d of Object.keys(map)) if (d < cutoff) delete map[d];
+  try { localStorage.setItem("plannerMissionOrder", JSON.stringify(map)); } catch (e) {}
+  if (sb && currentUser) sb.auth.updateUser({ data: { mission_order: map } }).catch(() => {});
+}
+function orderedEntries(all){
+  const saved = loadMissionOrder()[viewDate] || [];
+  const pos = new Map(saved.map((k, i) => [k, i]));
+  return all.slice().sort((a, b) => {
+    const pa = pos.has(entryKey(a)) ? pos.get(entryKey(a)) : 9999;
+    const pb = pos.has(entryKey(b)) ? pos.get(entryKey(b)) : 9999;
+    return pa - pb;
+  });
+}
+function reorderEntry(key, dir){
+  const { all } = missionEntries();
+  const ordered = orderedEntries(all);
+  const keys = ordered.map(entryKey);
+  const i = keys.indexOf(key), j = i + dir;
+  if (i < 0 || j < 0 || j >= keys.length) return;
+  const before = keys.slice();
+  const tmp = keys[i]; keys[i] = keys[j]; keys[j] = tmp;
+  const map = loadMissionOrder();
+  map[viewDate] = keys;
+  saveMissionOrder(map);
+  renderMissions();
+  const e = ordered[i];
+  const label = e.kind === "manual" ? e.mission.text : e.item.title + " 復習";
+  showUndoBar("「" + label + "」を" + (dir < 0 ? "上" : "下") + "へ動かしました。", () => {
+    const m2 = loadMissionOrder();
+    m2[viewDate] = before;
+    saveMissionOrder(m2);
+    renderMissions();
+  });
+}
 function renderMissions(){
-  const { manual, review, all } = missionEntries();
+  const { review, all } = missionEntries();
+  const ordered = orderedEntries(all);
   const remaining = all.filter((e) => !e.done).length;
   $("missionCount").textContent = all.length && remaining === 0 ? "全部完了！" : "あと" + remaining + "件";
   $("missionCount").classList.toggle("zero", all.length > 0 && remaining === 0);
   $("missionProgress").style.width =
     (all.length ? Math.round((all.length - remaining) / all.length * 100) : 0) + "%";
-  const manualHTML = manual.map((e, i) => {
-    const m = e.mission;
-    return '<div class="item-row' + (m.done ? " done" : "") + '">' +
-      '<input type="checkbox" data-mis-check="' + m.id + '"' + (m.done ? " checked" : "") +
-        ' aria-label="完了にする">' +
-      '<div class="item-main"><div class="item-text">' + esc(m.text) + "</div></div>" +
-      '<div class="item-tools">' +
-        '<button type="button" data-mis-up="' + m.id + '"' + (i === 0 ? " disabled" : "") + ' aria-label="上へ">↑</button>' +
-        '<button type="button" data-mis-down="' + m.id + '"' + (i === manual.length - 1 ? " disabled" : "") + ' aria-label="下へ">↓</button>' +
-        '<button type="button" data-mis-edit="' + m.id + '">編集</button>' +
-        '<button type="button" data-mis-move="' + m.id + '">移動</button>' +
-        '<button type="button" class="danger" data-mis-del="' + m.id + '" aria-label="削除">×</button>' +
-      "</div></div>";
-  }).join("");
-  const reviewHTML = review.map((e) => {
+  const upDown = (e, i) =>
+    '<button type="button" data-entry-up="' + entryKey(e) + '"' + (i === 0 ? " disabled" : "") + ' aria-label="上へ">↑</button>' +
+    '<button type="button" data-entry-down="' + entryKey(e) + '"' + (i === ordered.length - 1 ? " disabled" : "") + ' aria-label="下へ">↓</button>';
+  const html = ordered.map((e, i) => {
+    if (e.kind === "manual"){
+      const m = e.mission;
+      return '<div class="item-row' + (m.done ? " done" : "") + '">' +
+        '<input type="checkbox" data-mis-check="' + m.id + '"' + (m.done ? " checked" : "") +
+          ' aria-label="完了にする">' +
+        '<div class="item-main"><div class="item-text">' + esc(m.text) + "</div></div>" +
+        '<div class="item-tools">' + upDown(e, i) +
+          '<button type="button" data-mis-edit="' + m.id + '">編集</button>' +
+          '<button type="button" data-mis-move="' + m.id + '">移動</button>' +
+          '<button type="button" class="danger" data-mis-del="' + m.id + '" aria-label="削除">×</button>' +
+        "</div></div>";
+    }
     const key = e.item.id + "|" + e.intervalIndex;
     const meta = e.done
       ? e.days + "日後の復習・完了"
@@ -493,12 +540,12 @@ function renderMissions(){
         '<span class="badge review">復習スケジュール</span>' +
         (!e.done && e.late > 0 ? ' <span class="badge overdue">' + e.late + "日遅れ</span>" : "") +
       '</div><div class="item-meta">' + esc(meta) + "</div></div>" +
-      '<div class="item-tools">' +
+      '<div class="item-tools">' + upDown(e, i) +
         '<button type="button" class="danger" data-rev-dismiss="' + key +
           '" aria-label="この日だけ非表示">×</button>' +
       "</div></div>";
   }).join("");
-  $("missionList").innerHTML = (manualHTML + reviewHTML) ||
+  $("missionList").innerHTML = html ||
     '<p class="empty">ミッションはありません。🎉</p>';
   const findReview = (key) => {
     const [itemId, idx] = key.split("|");
@@ -507,11 +554,11 @@ function renderMissions(){
   $("missionList").querySelectorAll("[data-mis-check]").forEach((cb) => {
     cb.onchange = () => toggleMission(cb.dataset.misCheck, cb.checked);
   });
-  $("missionList").querySelectorAll("[data-mis-up]").forEach((b) => {
-    b.onclick = () => reorderMission(b.dataset.misUp, -1);
+  $("missionList").querySelectorAll("[data-entry-up]").forEach((b) => {
+    b.onclick = () => reorderEntry(b.dataset.entryUp, -1);
   });
-  $("missionList").querySelectorAll("[data-mis-down]").forEach((b) => {
-    b.onclick = () => reorderMission(b.dataset.misDown, 1);
+  $("missionList").querySelectorAll("[data-entry-down]").forEach((b) => {
+    b.onclick = () => reorderEntry(b.dataset.entryDown, 1);
   });
   $("missionList").querySelectorAll("[data-mis-edit]").forEach((b) => {
     b.onclick = () => editMission(b.dataset.misEdit);
@@ -1201,6 +1248,10 @@ async function applySession(session){
     reviewItems = []; reviewCompletions = []; dismissals = [];
     showView("auth");
     return;
+  }
+  const savedOrder = user.user_metadata && user.user_metadata.mission_order;
+  if (savedOrder && typeof savedOrder === "object"){
+    try { localStorage.setItem("plannerMissionOrder", JSON.stringify(savedOrder)); } catch (e) {}
   }
   showView("app");
   syncThemeBtn();
