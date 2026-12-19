@@ -936,6 +936,13 @@ $("refreshBtn").onclick = async () => {
   }
 };
 $("setupRetryBtn").onclick = () => loadDataOrBanner();
+let lastVisibleLoadAt = Date.now();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && currentUser && Date.now() - lastVisibleLoadAt > 60000){
+    lastVisibleLoadAt = Date.now();
+    loadDataOrBanner();
+  }
+});
 
 /* ---------- ログイン ---------- */
 $("authForm").addEventListener("submit", async (ev) => {
