@@ -950,6 +950,12 @@ $("missionAddForm").addEventListener("submit", async (ev) => {
     .insert({ date: viewDate, text, sort_order: sort }).select().single();
   if (error){ showError(SAVE_ERR); return; }
   missions.push(data);
+  // 追加した項目は一番下に置く（保存済みの並び順の末尾へ）
+  const orderMap = loadMissionOrder();
+  const currentKeys = orderedEntries(missionEntries().all).map(entryKey);
+  const newKey = "m:" + data.id;
+  orderMap[viewDate] = currentKeys.filter((k) => k !== newKey).concat(newKey);
+  saveMissionOrder(orderMap);
   $("missionInput").value = "";
   renderMissions();
   showUndoBar("「" + text + "」を追加しました。", async () => {
