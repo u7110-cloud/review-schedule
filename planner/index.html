@@ -292,7 +292,9 @@ function reviewMissionsFor(date, items, completions, dismissals){
         }
         return;
       }
-      if (due <= date){
+      // 未来の日付では、その日に期限が来る分だけ表示する
+      // （今日までの未完了を全部積むと未来が山積みになるため）
+      if (date > todayYMD() ? due === date : due <= date){
         out.push({ kind: "review", item, intervalIndex: idx, days, due,
                    done: false, late: diffDays(due, date), completion: null });
       }
