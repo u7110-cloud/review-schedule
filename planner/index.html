@@ -1342,7 +1342,9 @@ $("authForm").addEventListener("submit", async (ev) => {
     if (authMode === "signup"){
       const { data, error } = await sb.auth.signUp({ email, password });
       if (error) throw error;
-      if (!data.session){
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0){
+        msg.textContent = "このメールアドレスは既に登録済みです。ログインしてください。";
+      } else if (!data.session){
         msg.classList.add("ok");
         msg.textContent = "確認メールを送りました。メール内のリンクを開いてからログインしてください。";
       }
@@ -1353,7 +1355,9 @@ $("authForm").addEventListener("submit", async (ev) => {
   } catch (e){
     msg.textContent = authMode === "login"
       ? "ログインできませんでした。メールアドレスとパスワードを確認してください。"
-      : "登録できませんでした。パスワードは6文字以上にしてください。";
+      : (String(e && e.message || "").toLowerCase().includes("already")
+        ? "このメールアドレスは既に登録済みです。ログインしてください。"
+        : "登録できませんでした。パスワードは6文字以上にしてください。");
   } finally {
     $("authSubmit").disabled = false;
   }
