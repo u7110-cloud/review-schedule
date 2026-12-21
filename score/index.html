@@ -102,6 +102,7 @@
         <label class="field">パスワード<input type="password" id="authPassword" autocomplete="current-password" required minlength="6"></label>
         <p class="auth-msg" id="authMsg" role="alert"></p>
         <button type="submit" class="primary" id="authSubmit">ログイン</button>
+      <button type="button" class="ghost" id="forgotBtn">パスワードを忘れた方はこちら</button>
       </form>
       <p class="hint">一度ログインすれば、この端末では次回から自動でログインされます。</p>
     </section>
@@ -983,7 +984,34 @@ async function applySession(session){
   if (!url || !key || !window.supabase){ showView("auth"); return; }
   sb = window.supabase.createClient(url, key);
   sb.auth.getSession().then(({ data }) => applySession(data.session));
-  sb.auth.onAuthStateChange((_event, session) => { applySession(session); });
+  const fb = document.getElementById("forgotBtn");
+  if (fb) fb.addEventListener("click", async () => {
+    const email = document.getElementById("authEmail").value.trim();
+    const msg = document.getElementById("authMsg");
+    if (!email){ msg.textContent = "先にメールアドレスを入力してください。"; return; }
+    fb.disabled = true; fb.textContent = "送信中…";
+    const { error } = await sb.auth.resetPasswordForEmail(email, {
+      redirectTo: location.origin + location.pathname
+    });
+    fb.disabled = false; fb.textContent = "パスワードを忘れた方はこちら";
+    msg.classList.toggle("ok", !error);
+    msg.textContent = error
+      ? "再設定メールを送れませんでした。時間をおいてもう一度お試しください。"
+      : "再設定メールを送りました。メール内のリンクを開くと、新しいパスワードを設定できます。";
+  });
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === "PASSWORD_RECOVERY"){
+      const pw = prompt("新しいパスワードを入力してください（6文字以上）");
+      if (pw && pw.length >= 6){
+        const { error } = await sb.auth.updateUser({ password: pw });
+        alert(error ? "変更できませんでした。もう一度リンクを開き直してください。"
+                    : "パスワードを変更しました。そのまま使えます。");
+      } else if (pw !== null){
+        alert("パスワードは6文字以上にしてください。リンクを開き直して設定し直してください。");
+      }
+    }
+    applySession(session);
+  });
 })();
 
 </script>
