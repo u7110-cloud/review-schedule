@@ -985,7 +985,24 @@ async function toggleReview(entry, checked){
     }
     reviewCompletions.push(data);
     renderMissions();
-    showUndoBar("「" + item.title + " 復習」を完了にしました。復習スケジュールにも反映されています。", async () => {
+    const late = diffDays(entry.due, viewDate);
+    let beforeIntervals = null;
+    if (late > 0 && entry.intervalIndex < item.intervals.length - 1){
+      const nextDue = addDays(item.base_date, item.intervals[entry.intervalIndex + 1]);
+      if (confirm("「" + item.title + "」は予定より" + late + "日遅れて完了しました。\n次以降の復習も" + late + "日ずらしますか？\n（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）")){
+        beforeIntervals = item.intervals.slice();
+        item.intervals = item.intervals.map((d, i) => i > entry.intervalIndex ? d + late : d);
+        const { error: shiftError } = await sb.from("review_items")
+          .update({ intervals: item.intervals }).eq("id", item.id);
+        if (shiftError){
+          item.intervals = beforeIntervals; beforeIntervals = null;
+          showError("次以降をずらす保存ができませんでした。完了だけ記録されています。");
+        }
+        renderMissions();
+      }
+    }
+    showUndoBar("「" + item.title + " 復習」を完了にしました。" + (beforeIntervals ? "次以降も" + late + "日ずらしました。" : ""), async () => {
+      if (beforeIntervals) await sb.from("review_items").update({ intervals: beforeIntervals }).eq("id", item.id);
       await sb.from("review_completions").delete().eq("id", data.id);
       await loadDataOrBanner();
     });

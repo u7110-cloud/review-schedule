@@ -549,6 +549,34 @@ async function checkEntry(itemId, intervalIndex){
   completions.push(completion);
   renderAll();
   const { error } = await sb.from("review_completions").insert(completion);
+  if (!error){
+    const late = diffDays(completion.due_date, completion.completed_date);
+    const hasLater = intervalIndex < item.intervals.length - 1;
+    if (late > 0 && hasLater){
+      const nextDue = addDays(item.base_date, item.intervals[intervalIndex + 1]);
+      if (confirm("「" + item.title + "」は予定より" + late + "日遅れて完了しました。\n次以降の復習も" + late + "日ずらしますか？\n（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）")){
+        const beforeIntervals = item.intervals.slice();
+        item.intervals = item.intervals.map((d, i) => i > intervalIndex ? d + late : d);
+        renderAll();
+        const { error: shiftError } = await sb.from("review_items")
+          .update({ intervals: item.intervals }).eq("id", item.id);
+        if (shiftError){
+          item.intervals = beforeIntervals; renderAll();
+          showError("次以降をずらす保存ができませんでした。完了だけ記録されています。");
+        } else {
+          showUndoBar("「" + item.title + "」の次以降を" + late + "日ずらしました。", async () => {
+            item.intervals = beforeIntervals;
+            completions = completions.filter((c) => c.id !== completion.id);
+            renderAll();
+            await sb.from("review_items").update({ intervals: beforeIntervals }).eq("id", item.id);
+            await sb.from("review_completions").delete().eq("id", completion.id);
+            await loadDataOrBanner();
+          });
+        }
+      }
+    }
+    return;
+  }
   if (error){
     completions = completions.filter((c) => c.id !== completion.id);
     renderAll();
