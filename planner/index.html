@@ -647,14 +647,6 @@ function attachMissionDrag(){
       map[viewDate] = keys;
       saveMissionOrder(map);
       renderMissions();
-      const e = ordered[from];
-      const label = e && e.kind === "manual" ? e.mission.text : (e ? e.item.title + " 復習" : "");
-      showUndoBar("「" + label + "」を移動しました。", () => {
-        const m2 = loadMissionOrder();
-        m2[viewDate] = before;
-        saveMissionOrder(m2);
-        renderMissions();
-      });
     };
     handle.addEventListener("pointerup", () => finish(true));
     handle.addEventListener("pointercancel", () => finish(false));
