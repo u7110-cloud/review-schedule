@@ -132,6 +132,7 @@
         <p class="auth-msg" id="authMsg" role="alert"></p>
         <button type="submit" class="primary" id="authSubmit">ログイン</button>
       <button type="button" class="ghost" id="forgotBtn">パスワードを忘れた方はこちら</button>
+      <button type="button" class="ghost" id="authToggle">はじめての方は新規登録へ</button>
       </form>
       <p class="hint">一度ログインすれば、この端末では次回から自動でログインされます。</p>
     </section>
@@ -1320,17 +1321,39 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* ---------- ログイン ---------- */
+let authMode = "login";
+$("authToggle").addEventListener("click", () => {
+  authMode = authMode === "login" ? "signup" : "login";
+  $("authSubmit").textContent = authMode === "login" ? "ログイン" : "新規登録";
+  $("authToggle").textContent = authMode === "login"
+    ? "はじめての方は新規登録へ" : "既に登録済みの方はログインへ";
+  $("authPassword").autocomplete = authMode === "login" ? "current-password" : "new-password";
+  $("authMsg").textContent = "";
+});
 $("authForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const msg = $("authMsg");
+  msg.classList.remove("ok");
   msg.textContent = "";
   $("authSubmit").disabled = true;
   try {
-    const { error } = await sb.auth.signInWithPassword({
-      email: $("authEmail").value.trim(), password: $("authPassword").value });
-    if (error) throw error;
+    const email = $("authEmail").value.trim();
+    const password = $("authPassword").value;
+    if (authMode === "signup"){
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) throw error;
+      if (!data.session){
+        msg.classList.add("ok");
+        msg.textContent = "確認メールを送りました。メール内のリンクを開いてからログインしてください。";
+      }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
   } catch (e){
-    msg.textContent = "ログインできませんでした。メールアドレスとパスワードを確認してください。";
+    msg.textContent = authMode === "login"
+      ? "ログインできませんでした。メールアドレスとパスワードを確認してください。"
+      : "登録できませんでした。パスワードは6文字以上にしてください。";
   } finally {
     $("authSubmit").disabled = false;
   }
