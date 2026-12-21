@@ -159,7 +159,7 @@
     </section>
 
     <section aria-labelledby="priorityHeading">
-      <h2 id="priorityHeading">⭐ 今日の3つ <span class="count" id="priorityCount">0/3</span></h2>
+      <h2 id="priorityHeading">⭐ 最優先事項 <span class="count" id="priorityCount">0/3</span></h2>
       <div id="priorityList"></div>
       <form class="addrow" id="priorityAddForm">
         <input type="text" id="priorityInput" placeholder="今日やる大事なことを追加" maxlength="200">
@@ -779,7 +779,7 @@ function renderAll(){
   renderNote();
 }
 
-/* ---------- 今日の3つ ---------- */
+/* ---------- 最優先事項 ---------- */
 async function togglePriority(id, done){
   const p = priorities.find((x) => x.id === id);
   if (!p) return;
@@ -790,7 +790,7 @@ async function togglePriority(id, done){
 async function editPriority(id){
   const p = priorities.find((x) => x.id === id);
   if (!p) return;
-  const text = await promptDialog("今日の3つを編集", "内容", p.text);
+  const text = await promptDialog("最優先事項を編集", "内容", p.text);
   if (!text || text === p.text) return;
   const before = p.text;
   const { error } = await sb.from("planner_priorities").update({ text }).eq("id", id);
@@ -819,7 +819,7 @@ $("priorityAddForm").addEventListener("submit", async (ev) => {
   if (!requireReady()) return;
   const text = $("priorityInput").value.trim();
   if (!text) return;
-  if (dayPriorities().length >= 3){ showError("今日の3つは3件までです。"); return; }
+  if (dayPriorities().length >= 3){ showError("最優先事項は3件までです。"); return; }
   const sort = dayPriorities().reduce((s, p) => Math.max(s, p.sort_order), -1) + 1;
   const { data, error } = await sb.from("planner_priorities")
     .insert({ date: viewDate, text, sort_order: sort }).select().single();
