@@ -556,7 +556,8 @@ async function checkEntryInner(itemId, intervalIndex){
     completed_date: todayYMD(),
   };
   completions.push(completion);
-  renderAll();
+  renderDue(); renderDoneToday();
+  setTimeout(renderList, 0);
   const { error } = await sb.from("review_completions").insert(completion);
   if (!error){
     const late = diffDays(completion.due_date, completion.completed_date);
@@ -602,7 +603,8 @@ async function uncheckCompletion(completionId){
   const target = completions.find((c) => c.id === completionId);
   if (!target) return;
   completions = completions.filter((c) => c.id !== completionId);
-  renderAll();
+  renderDue(); renderDoneToday();
+  setTimeout(renderList, 0);
   const { error } = await sb.from("review_completions").delete().eq("id", completionId);
   if (error){
     completions.push(target);
