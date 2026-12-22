@@ -959,8 +959,16 @@ $("missionAddForm").addEventListener("submit", async (ev) => {
 });
 
 /* ---------- 復習ミッション（review_completions を直接読み書き） ---------- */
+const pendingReviewToggles = new Set();
 async function toggleReview(entry, checked){
   if (!entry) return;
+  const key = entry.item.id + ":" + entry.intervalIndex;
+  if (pendingReviewToggles.has(key)) { renderMissions(); return; }
+  pendingReviewToggles.add(key);
+  try { await toggleReviewInner(entry, checked); }
+  finally { pendingReviewToggles.delete(key); }
+}
+async function toggleReviewInner(entry, checked){
   if (!requireReady()){ renderMissions(); return; }
   const item = entry.item;
   if (checked){
@@ -971,9 +979,13 @@ async function toggleReview(entry, checked){
       due_date: entry.due,
       completed_date: viewDate
     };
+    const temp = { ...row, id: "pending-" + item.id + ":" + entry.intervalIndex };
+    reviewCompletions.push(temp);
+    renderMissions();
     const { data, error } = await sb.from("review_completions").insert(row).select().single();
+    reviewCompletions = reviewCompletions.filter((c) => c.id !== temp.id);
     if (error){
-      showError("完了にできませんでした。復習スケジュール側で既に完了になっているかもしれません。「↻ 更新」で確認してください。");
+      if (error.code !== "23505") showError("完了にできませんでした。通信を確認して「↻ 更新」で確認してください。");
       await loadDataOrBanner();
       return;
     }
