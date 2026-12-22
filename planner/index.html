@@ -118,6 +118,7 @@
   .sheet{background:var(--card);width:100%;max-width:720px;max-height:92dvh;overflow-y:auto;border-radius:18px;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
   .sheet h2{margin:0 0 12px;font-size:1.08rem}
   
+  button.selected{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:700}
 </style>
 </head>
 <body>
@@ -926,9 +927,16 @@ async function moveMission(id){
     '<label class="field">移動先の日付<input type="date" id="moveDateInput" value="' +
       addDays(viewDate, 1) + '"></label>';
   const p = openDialog("ミッションを移動", body, "移動する");
-  $("dialogBody").querySelectorAll("[data-move-days]").forEach((b) => {
-    b.onclick = () => { $("moveDateInput").value = addDays(viewDate, Number(b.dataset.moveDays)); };
+  const moveBtns = $("dialogBody").querySelectorAll("[data-move-days]");
+  const markMove = (days) => moveBtns.forEach((b) => b.classList.toggle("selected", Number(b.dataset.moveDays) === days));
+  markMove(1);
+  moveBtns.forEach((b) => {
+    b.onclick = () => { $("moveDateInput").value = addDays(viewDate, Number(b.dataset.moveDays)); markMove(Number(b.dataset.moveDays)); };
   });
+  $("moveDateInput").onchange = () => {
+    const diff = diffDays(viewDate, $("moveDateInput").value);
+    markMove([1,2,7].includes(diff) ? diff : -1);
+  };
   const ok = await p;
   if (!ok) return;
   const target = $("moveDateInput").value;
