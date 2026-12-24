@@ -141,6 +141,16 @@
     border-radius:18px 18px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
   .sheet h2{margin:0 0 14px; font-size:1.1rem}
   @media (min-width:640px){ #editOverlay{align-items:center} .sheet{border-radius:18px} }
+  /* 完全削除の確認ダイアログ（画面中央） */
+  #purgeOverlay{position:fixed; left:0; right:0; top:0; height:100%; background:rgba(0,0,0,.45); z-index:70;
+    display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box}
+  #purgeOverlay[hidden]{display:none}
+  .purge-dialog{background:var(--card); color:var(--ink); width:100%; max-width:420px;
+    border-radius:18px; padding:20px 16px; box-shadow:0 12px 40px rgba(0,0,0,.3)}
+  .purge-dialog p{margin:0 0 18px; font-size:1rem; line-height:1.6; word-break:break-word}
+  .purge-dialog .row{display:flex; gap:10px}
+  .purge-dialog button{flex:1}
+  .purge-dialog button.purge-ok{background:var(--red); border-color:var(--red); color:#fff; font-weight:700}
 </style>
 </head>
 <body>
@@ -184,7 +194,7 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
-    <div class="app-version">バージョン v19（2026-12-24）</div>
+    <div class="app-version">バージョン v20（2026-12-24）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -281,6 +291,17 @@
         <button type="submit" class="primary" id="editSubmit" style="flex:2">保存する</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- 完全削除の確認ダイアログ -->
+<div id="purgeOverlay" hidden>
+  <div class="purge-dialog" role="alertdialog" aria-modal="true" aria-labelledby="purgeMsg">
+    <p id="purgeMsg"></p>
+    <div class="row">
+      <button type="button" id="purgeCancel">キャンセル</button>
+      <button type="button" id="purgeOk" class="purge-ok">完全に削除する</button>
+    </div>
   </div>
 </div>
 
@@ -955,11 +976,48 @@ document.addEventListener("click", (e) => {
   const pg = e.target.closest("[data-purge-trash]");
   if (pg){
     const list = loadTrash();
-    list.splice(Number(pg.dataset.purgeTrash), 1);
-    saveTrash(list);
-    renderTrash();
+    const snap = list[Number(pg.dataset.purgeTrash)];
+    if (snap) openPurgeConfirm(snap);
   }
 });
+
+/* ---------- 完全削除の確認ダイアログ（画面中央） ---------- */
+let purgeTargetId = null;
+function openPurgeConfirm(snap){
+  purgeTargetId = snap.item.id;
+  $("purgeMsg").textContent = "『" + snap.item.title + "』を本当に削除しますか？この操作は取り消せません。";
+  const ov = $("purgeOverlay");
+  ov.hidden = false;
+  const place = () => {
+    const vv = window.visualViewport;
+    if (vv){ ov.style.top = vv.offsetTop + "px"; ov.style.height = vv.height + "px"; }
+  };
+  place();
+  ov._place = place;
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", place);
+  document.body.style.overflow = "hidden";
+  $("purgeCancel").focus();
+}
+function closePurgeConfirm(){
+  const ov = $("purgeOverlay");
+  ov.hidden = true;
+  if (ov._place && window.visualViewport) window.visualViewport.removeEventListener("resize", ov._place);
+  document.body.style.overflow = "";
+  purgeTargetId = null;
+}
+$("purgeCancel").onclick = () => closePurgeConfirm();
+$("purgeOverlay").addEventListener("click", (ev) => {
+  if (ev.target === $("purgeOverlay")) closePurgeConfirm();
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !$("purgeOverlay").hidden) closePurgeConfirm();
+});
+$("purgeOk").onclick = () => {
+  if (purgeTargetId == null){ closePurgeConfirm(); return; }
+  saveTrash(loadTrash().filter((t) => t.item.id !== purgeTargetId));
+  closePurgeConfirm();
+  renderTrash();
+};
 
 /* ---------- 削除（undo付き） ---------- */
 async function deleteItem(itemId){
