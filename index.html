@@ -83,8 +83,21 @@
   .done-row .due-title{color:var(--sub); text-decoration:line-through}
   /* 学習一覧 */
   .filters{display:flex; gap:8px; margin:10px 0}
-  .filters button{flex:1}
+  .filters button{flex:1; position:relative}
   .filters button.active{background:var(--blue); color:#fff; border-color:var(--blue); font-weight:700}
+  /* 未確認の完了科目バッジ（赤丸数字） */
+  .done-badge{position:absolute; top:-9px; right:-4px; z-index:1;
+    background:#dc2626; color:#fff; border-radius:999px; min-width:22px; height:22px;
+    padding:0 6px; display:inline-flex; align-items:center; justify-content:center;
+    font-size:.78rem; font-weight:800; line-height:1; box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  .done-badge[hidden]{display:none}
+  #doneBadgeBanner{width:100%; display:flex; align-items:center; gap:10px; text-align:left;
+    background:#fef2f2; border-color:#fecaca; color:#991b1b; font-weight:700; margin-bottom:14px}
+  #doneBadgeBanner[hidden]{display:none}
+  #doneBadgeBanner .done-badge-count{flex:0 0 auto; background:#dc2626; color:#fff;
+    border-radius:999px; min-width:24px; height:24px; padding:0 7px;
+    display:inline-flex; align-items:center; justify-content:center; font-size:.85rem; font-weight:800}
+  html[data-theme="dark"] #doneBadgeBanner{background:#4c1d1d; border-color:#7f1d1d; color:#fecaca}
   .item-card{border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px}
   .item-head{display:flex; gap:8px; align-items:flex-start}
   .item-title{font-weight:700; flex:1; word-break:break-word}
@@ -170,6 +183,11 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
+    <button type="button" id="doneBadgeBanner" hidden>
+      <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
+      <span id="doneBadgeBannerText"></span>
+    </button>
+
     <section aria-labelledby="dueHeading">
       <h2 id="dueHeading">📌 今日の復習 <span class="count" id="dueCount">0</span></h2>
       <div id="dueList"></div>
@@ -216,7 +234,7 @@
       <button type="button" class="primary" id="importBtn">取り込む</button>
     </section>
 
-    <section aria-labelledby="listHeading">
+    <section id="listSection" aria-labelledby="listHeading">
       <h2 id="listHeading">📚 学習一覧 <span class="count zero" id="listCount">0</span></h2>
             <div id="trashSection" hidden>
         <h3>🗑 削除した科目</h3>
@@ -226,7 +244,7 @@
       <div class="filters" role="group" aria-label="絞り込み">
         <button type="button" data-filter="all" class="active">すべて</button>
         <button type="button" data-filter="doing">進行中</button>
-        <button type="button" data-filter="done">完了</button>
+        <button type="button" data-filter="done">完了<span class="done-badge" id="doneFilterBadge" hidden></span></button>
       </div>
       <div id="itemList"></div>
     </section>
@@ -396,6 +414,164 @@ function isItemDone(item){
 }
 function findItem(id){ return items.find((i) => i.id === id) || null; }
 
+/* ---------- 完了バッジ（未確認の完了科目） ----------
+   完了した科目の「署名」（科目ID＋周回＋完了記録IDの並び）を既読として覚える。
+   チェックを取り消して付け直すと完了記録IDが変わるので、再び完了したら
+   また未確認になる。やり直し（新しい周回）で完了した場合も同様。
+   既読はこの端末のlocalStorageに即保存し（オフラインでも消える）、
+   Supabaseのuser_metadataにも同期してiPhone/iPadで共有する。 */
+/* done-badge-logic-start */
+function doneBadgeSignature(item, completionIds){
+  return item.id + ":" + item.cycle_number + ":"
+    + completionIds.slice().sort().join(",");
+}
+function unreadDoneSignatures(doneSignatures, seen){
+  const seenSet = new Set(seen || []);
+  return doneSignatures.filter((sig) => !seenSet.has(sig));
+}
+function mergeSeenSignatures(a, b){
+  return Array.from(new Set([].concat(a || [], b || [])));
+}
+/* done-badge-logic-end */
+let doneBadgeState = null; // {seen:[署名], dirty:同期待ち} null=まだ初期化していない
+let lastDoneBadgeAccountCheck = 0;
+function doneBadgeStorageKey(){
+  return currentUser ? "reviewDoneBadgeSeen:" + currentUser.id : null;
+}
+function saveDoneBadgeLocal(){
+  const key = doneBadgeStorageKey();
+  if (!key || !doneBadgeState) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({
+      seen: doneBadgeState.seen, dirty: !!doneBadgeState.dirty,
+    }));
+  } catch (e) {}
+}
+function loadDoneBadgeLocal(){
+  const key = doneBadgeStorageKey();
+  if (!key) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    if (v && Array.isArray(v.seen) && v.seen.every((s) => typeof s === "string")){
+      return { seen: v.seen, dirty: !!v.dirty };
+    }
+  } catch (e) {}
+  return null;
+}
+function currentDoneSignatures(){
+  return items.filter(isItemDone).map((item) =>
+    doneBadgeSignature(item, entriesFor(item).map((e) => e.completion.id)));
+}
+function unreadDoneCount(){
+  if (!doneBadgeState) return 0;
+  return unreadDoneSignatures(currentDoneSignatures(), doneBadgeState.seen).length;
+}
+function renderDoneBadge(){
+  const count = unreadDoneCount();
+  const badge = $("doneFilterBadge");
+  if (badge){
+    badge.hidden = count === 0;
+    badge.textContent = count > 99 ? "99+" : String(count);
+  }
+  const banner = $("doneBadgeBanner");
+  if (banner){
+    banner.hidden = count === 0;
+    $("doneBadgeBannerCount").textContent = count > 99 ? "99+" : String(count);
+    $("doneBadgeBannerText").textContent =
+      "🎉 新しく完了した科目が" + count + "件あります。タップで完了欄を開く";
+  }
+  const btn = document.querySelector('[data-filter="done"]');
+  if (btn){
+    btn.setAttribute("aria-label",
+      count > 0 ? "完了（未確認" + count + "件）" : "完了");
+  }
+}
+async function syncDoneBadgeSeen(){
+  if (!doneBadgeState || !doneBadgeState.dirty || !sb || !currentUser) return;
+  try {
+    const { error } = await sb.auth.updateUser({
+      data: { done_badge_seen: doneBadgeState.seen },
+    });
+    if (error) throw error;
+    doneBadgeState.dirty = false;
+    saveDoneBadgeLocal();
+  } catch (e) {
+    // オフライン等で送れなかった分はlocalStorageに残し、次回に送る
+  }
+}
+function markDoneBadgeRead(){
+  if (!doneBadgeState) return;
+  const cur = currentDoneSignatures();
+  const same = cur.length === doneBadgeState.seen.length
+    && unreadDoneSignatures(cur, doneBadgeState.seen).length === 0;
+  if (same && !doneBadgeState.dirty){ renderDoneBadge(); return; }
+  // 既読は「今完了している科目」だけに絞る（リストが際限なく増えないように）
+  doneBadgeState = { seen: cur, dirty: true };
+  saveDoneBadgeLocal();
+  renderDoneBadge();
+  syncDoneBadgeSeen();
+}
+function initDoneBadgeAfterLoad(){
+  if (!currentUser) return;
+  if (!doneBadgeState){
+    // 初回は既にある完了科目をすべて既読として扱い、大量にバッジを出さない
+    doneBadgeState = { seen: currentDoneSignatures(), dirty: true };
+    saveDoneBadgeLocal();
+    syncDoneBadgeSeen();
+    return;
+  }
+  const cur = new Set(currentDoneSignatures());
+  const pruned = doneBadgeState.seen.filter((sig) => cur.has(sig));
+  if (pruned.length !== doneBadgeState.seen.length){
+    doneBadgeState.seen = pruned;
+    doneBadgeState.dirty = true;
+    saveDoneBadgeLocal();
+  }
+  syncDoneBadgeSeen();
+}
+function adoptDoneBadgeFromSession(user){
+  const meta = user.user_metadata && user.user_metadata.done_badge_seen;
+  const metaSeen = Array.isArray(meta)
+    && meta.every((s) => typeof s === "string") ? meta : null;
+  const local = loadDoneBadgeLocal();
+  if (metaSeen && local){
+    const merged = mergeSeenSignatures(local.seen, metaSeen);
+    doneBadgeState = {
+      seen: merged,
+      dirty: local.dirty || merged.length !== metaSeen.length,
+    };
+  } else if (metaSeen){
+    doneBadgeState = { seen: metaSeen.slice(), dirty: false };
+  } else if (local){
+    doneBadgeState = { seen: local.seen, dirty: true };
+  } else {
+    doneBadgeState = null;
+  }
+  saveDoneBadgeLocal();
+}
+async function refreshDoneBadgeFromAccount(){
+  // 他の端末で既読にした分を取り込む（30秒に1回まで）
+  if (!sb || !currentUser || !doneBadgeState) return;
+  if (Date.now() - lastDoneBadgeAccountCheck < 30000) return;
+  lastDoneBadgeAccountCheck = Date.now();
+  try {
+    const { data, error } = await sb.auth.getUser();
+    if (error || !data || !data.user) return;
+    const meta = data.user.user_metadata
+      && data.user.user_metadata.done_badge_seen;
+    if (Array.isArray(meta) && meta.every((s) => typeof s === "string")){
+      const merged = mergeSeenSignatures(doneBadgeState.seen, meta);
+      if (merged.length !== meta.length) doneBadgeState.dirty = true;
+      const cur = new Set(currentDoneSignatures());
+      doneBadgeState.seen = merged.filter((sig) => cur.has(sig));
+      saveDoneBadgeLocal();
+      renderDoneBadge();
+    }
+    syncDoneBadgeSeen();
+  } catch (e) {}
+}
+window.addEventListener("online", () => { syncDoneBadgeSeen(); });
+
 /* ---------- 描画 ---------- */
 function renderAll(){ renderDue(); renderDoneToday(); renderList(); if (typeof renderTrash === "function") renderTrash(); }
 
@@ -449,6 +625,7 @@ function renderDoneToday(){
 }
 
 function renderList(){
+  renderDoneBadge();
   const q = $("searchInput").value.trim().toLowerCase();
   const today = todayYMD();
   const visible = items.filter((item) => {
@@ -510,6 +687,7 @@ async function loadData(){
   items = itemsRes.data || [];
   completions = compRes.data || [];
   lastLoadAt = Date.now();
+  initDoneBadgeAfterLoad();
   renderAll();
 }
 async function loadDataOrBanner(){
@@ -520,6 +698,7 @@ async function loadDataOrBanner(){
   btn.textContent = "↻ 更新中…";
   try {
     await loadData();
+    refreshDoneBadgeFromAccount();
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
@@ -946,13 +1125,23 @@ document.addEventListener("change", (ev) => {
     uncheckCompletion(uncheck.dataset.uncheckId);
   }
 });
+function setFilterMode(mode){
+  filterMode = mode;
+  document.querySelectorAll("[data-filter]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.filter === mode));
+  renderList();
+}
+$("doneBadgeBanner").addEventListener("click", () => {
+  $("searchInput").value = "";
+  setFilterMode("done");
+  markDoneBadgeRead();
+  $("listSection").scrollIntoView({ behavior: "smooth", block: "start" });
+});
 document.addEventListener("click", (ev) => {
   const filterBtn = ev.target.closest("[data-filter]");
   if (filterBtn){
-    filterMode = filterBtn.dataset.filter;
-    document.querySelectorAll("[data-filter]").forEach((b) =>
-      b.classList.toggle("active", b === filterBtn));
-    renderList();
+    setFilterMode(filterBtn.dataset.filter);
+    if (filterMode === "done") markDoneBadgeRead();
     return;
   }
   const btn = ev.target.closest("[data-action]");
@@ -1117,9 +1306,12 @@ async function applySession(session){
   if (!user){
     items = [];
     completions = [];
+    doneBadgeState = null;
     showView("auth");
     return;
   }
+  lastDoneBadgeAccountCheck = 0;
+  adoptDoneBadgeFromSession(user);
   const saved = user.user_metadata && user.user_metadata.default_intervals;
   if (Array.isArray(saved) && saved.length && saved.every((n) => Number.isInteger(n) && n > 0)){
     applyDefaultIntervals(saved, true);

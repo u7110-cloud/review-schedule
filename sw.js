@@ -3,7 +3,7 @@
    オンライン時は裏で新しい版を取りに行く（stale-while-revalidate）ので、
    古い画面に固定されない。次に開いたときに新しい版になる。 */
 "use strict";
-var CACHE = "review-app-v17-20261222";
+var CACHE = "review-app-v18-20261224";
 var PREFIX = "review-app-";
 var PRECACHE = ["./", "./index.html", "./config.js", "./icon.svg", "./offline.js", "./manifest.webmanifest"];
 // このSWが担当するパス。これ以外（他アプリ）には手を出さない。
