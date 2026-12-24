@@ -98,6 +98,7 @@
     border-radius:999px; min-width:24px; height:24px; padding:0 7px;
     display:inline-flex; align-items:center; justify-content:center; font-size:.85rem; font-weight:800}
   html[data-theme="dark"] #doneBadgeBanner{background:#4c1d1d; border-color:#7f1d1d; color:#fecaca}
+  .app-version{text-align:right; color:var(--sub); font-size:.72rem; margin:-6px 0 10px}
   .item-card{border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px}
   .item-head{display:flex; gap:8px; align-items:flex-start}
   .item-title{font-weight:700; flex:1; word-break:break-word}
@@ -182,6 +183,8 @@
       <button type="button" class="small" id="refreshBtn" aria-label="最新のデータに更新">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
+
+    <div class="app-version">バージョン v19（2026-12-24）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -432,8 +435,22 @@ function unreadDoneSignatures(doneSignatures, seen){
 function mergeSeenSignatures(a, b){
   return Array.from(new Set([].concat(a || [], b || [])));
 }
+/* 初回起動時の既読: 今日より前に完了していた科目だけ既読にする。
+   今日完了した科目は、旧版でチェックしてから新版を開いた場合でも
+   未確認としてバッジを出す（既存の古い完了で大量に出ないための線引き）。 */
+function initialSeenSignatures(doneInfos, today){
+  return doneInfos.filter((d) => d.lastCompletedDate < today).map((d) => d.sig);
+}
+/* v18以前の既読データ移行: 直近（昨日〜今日）完了した科目は
+   初回既読に巻き込まれた可能性があるので未確認に戻す。 */
+function migrateSeenSignatures(seen, doneInfos, today, diffDaysFn){
+  const recent = new Set(doneInfos
+    .filter((d) => diffDaysFn(d.lastCompletedDate, today) <= 1)
+    .map((d) => d.sig));
+  return (seen || []).filter((sig) => !recent.has(sig));
+}
 /* done-badge-logic-end */
-let doneBadgeState = null; // {seen:[署名], dirty:同期待ち} null=まだ初期化していない
+let doneBadgeState = null; // {seen:[署名], dirty:同期待ち, v:既読データ版} null=まだ初期化していない
 let lastDoneBadgeAccountCheck = 0;
 function doneBadgeStorageKey(){
   return currentUser ? "reviewDoneBadgeSeen:" + currentUser.id : null;
@@ -444,6 +461,7 @@ function saveDoneBadgeLocal(){
   try {
     localStorage.setItem(key, JSON.stringify({
       seen: doneBadgeState.seen, dirty: !!doneBadgeState.dirty,
+      v: doneBadgeState.v || 1,
     }));
   } catch (e) {}
 }
@@ -453,14 +471,23 @@ function loadDoneBadgeLocal(){
   try {
     const v = JSON.parse(localStorage.getItem(key) || "null");
     if (v && Array.isArray(v.seen) && v.seen.every((s) => typeof s === "string")){
-      return { seen: v.seen, dirty: !!v.dirty };
+      return { seen: v.seen, dirty: !!v.dirty, v: v.v === 2 ? 2 : 1 };
     }
   } catch (e) {}
   return null;
 }
+function currentDoneInfos(){
+  return items.filter(isItemDone).map((item) => {
+    const entries = entriesFor(item);
+    return {
+      sig: doneBadgeSignature(item, entries.map((e) => e.completion.id)),
+      lastCompletedDate: entries
+        .map((e) => e.completion.completed_date).sort().pop(),
+    };
+  });
+}
 function currentDoneSignatures(){
-  return items.filter(isItemDone).map((item) =>
-    doneBadgeSignature(item, entriesFor(item).map((e) => e.completion.id)));
+  return currentDoneInfos().map((d) => d.sig);
 }
 function unreadDoneCount(){
   if (!doneBadgeState) return 0;
@@ -490,7 +517,7 @@ async function syncDoneBadgeSeen(){
   if (!doneBadgeState || !doneBadgeState.dirty || !sb || !currentUser) return;
   try {
     const { error } = await sb.auth.updateUser({
-      data: { done_badge_seen: doneBadgeState.seen },
+      data: { done_badge_seen: doneBadgeState.seen, done_badge_v: 2 },
     });
     if (error) throw error;
     doneBadgeState.dirty = false;
@@ -506,20 +533,35 @@ function markDoneBadgeRead(){
     && unreadDoneSignatures(cur, doneBadgeState.seen).length === 0;
   if (same && !doneBadgeState.dirty){ renderDoneBadge(); return; }
   // 既読は「今完了している科目」だけに絞る（リストが際限なく増えないように）
-  doneBadgeState = { seen: cur, dirty: true };
+  doneBadgeState = { seen: cur, dirty: true, v: 2 };
   saveDoneBadgeLocal();
   renderDoneBadge();
   syncDoneBadgeSeen();
 }
+function applyDoneBadgeMigrationIfNeeded(){
+  if (!doneBadgeState || doneBadgeState.v === 2) return;
+  // v18以前の既読は、直近に完了した科目まで初回既読に巻き込んでいる
+  // 可能性があるので、その分だけ未確認に戻す
+  doneBadgeState.seen = migrateSeenSignatures(
+    doneBadgeState.seen, currentDoneInfos(), todayYMD(), diffDays);
+  doneBadgeState.v = 2;
+  doneBadgeState.dirty = true;
+  saveDoneBadgeLocal();
+}
 function initDoneBadgeAfterLoad(){
   if (!currentUser) return;
   if (!doneBadgeState){
-    // 初回は既にある完了科目をすべて既読として扱い、大量にバッジを出さない
-    doneBadgeState = { seen: currentDoneSignatures(), dirty: true };
+    // 初回は今日より前に完了していた科目だけ既読として扱い、
+    // 既存の完了科目で大量にバッジを出さない。今日完了した分は未確認。
+    doneBadgeState = {
+      seen: initialSeenSignatures(currentDoneInfos(), todayYMD()),
+      dirty: true, v: 2,
+    };
     saveDoneBadgeLocal();
     syncDoneBadgeSeen();
     return;
   }
+  applyDoneBadgeMigrationIfNeeded();
   const cur = new Set(currentDoneSignatures());
   const pruned = doneBadgeState.seen.filter((sig) => cur.has(sig));
   if (pruned.length !== doneBadgeState.seen.length){
@@ -533,17 +575,20 @@ function adoptDoneBadgeFromSession(user){
   const meta = user.user_metadata && user.user_metadata.done_badge_seen;
   const metaSeen = Array.isArray(meta)
     && meta.every((s) => typeof s === "string") ? meta : null;
+  const metaV = user.user_metadata && user.user_metadata.done_badge_v === 2 ? 2 : 1;
   const local = loadDoneBadgeLocal();
   if (metaSeen && local){
     const merged = mergeSeenSignatures(local.seen, metaSeen);
     doneBadgeState = {
       seen: merged,
       dirty: local.dirty || merged.length !== metaSeen.length,
+      // どちらかが旧版の既読なら、読み込み後に移行（直近完了を未確認へ）をかける
+      v: local.v === 2 && metaV === 2 ? 2 : 1,
     };
   } else if (metaSeen){
-    doneBadgeState = { seen: metaSeen.slice(), dirty: false };
+    doneBadgeState = { seen: metaSeen.slice(), dirty: false, v: metaV };
   } else if (local){
-    doneBadgeState = { seen: local.seen, dirty: true };
+    doneBadgeState = { seen: local.seen, dirty: true, v: local.v };
   } else {
     doneBadgeState = null;
   }
@@ -564,6 +609,8 @@ async function refreshDoneBadgeFromAccount(){
       if (merged.length !== meta.length) doneBadgeState.dirty = true;
       const cur = new Set(currentDoneSignatures());
       doneBadgeState.seen = merged.filter((sig) => cur.has(sig));
+      if (!(data.user.user_metadata.done_badge_v === 2)) doneBadgeState.v = 1;
+      applyDoneBadgeMigrationIfNeeded();
       saveDoneBadgeLocal();
       renderDoneBadge();
     }
