@@ -66,6 +66,12 @@
   #missionList .item-row{flex-wrap:wrap}
   #missionList .item-tools{width:100%;justify-content:flex-end}
   #missionList .item-tools button{min-height:34px;padding:4px 10px}
+  #priorityList .item-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  #priorityList .item-text.expanded{-webkit-line-clamp:unset;overflow:visible}
+  #priorityList .item-row{flex-wrap:wrap}
+  #priorityList .item-tools{width:100%;justify-content:flex-end}
+  #priorityList .item-tools button{min-height:34px;padding:4px 10px}
+  .app-version{text-align:right;color:var(--sub);font-size:.72rem;margin:-6px 0 10px}
   .item-row.done .item-text{color:var(--sub);text-decoration:line-through}
   .item-meta{color:var(--sub);font-size:.82rem;margin-top:2px;word-break:break-word}
   .item-tools{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
@@ -146,6 +152,7 @@
       <button type="button" class="small" id="refreshBtn">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
+    <div class="app-version">バージョン v26（2026-12-25）</div>
 
     <div class="datenav">
       <button type="button" id="prevDayBtn">← 前日</button>
@@ -356,6 +363,7 @@ function openDialog(title, bodyHTML, okLabel){
   $("dialogTitle").textContent = title;
   $("dialogBody").innerHTML = bodyHTML;
   $("dialogOk").textContent = okLabel || "OK";
+  $("dialogOk").disabled = false;
   const ov = $("dialogOverlay");
   ov.hidden = false;
   const place = () => {
@@ -466,6 +474,7 @@ function renderPriorities(){
     '<div class="item-main"><div class="item-text">' + esc(p.text) + "</div></div>" +
     '<div class="item-tools">' +
       '<button type="button" data-pri-edit="' + p.id + '">編集</button>' +
+      '<button type="button" data-pri-move="' + p.id + '">移動</button>' +
       '<button type="button" class="danger" data-pri-del="' + p.id + '" aria-label="削除">×</button>' +
     "</div></div>").join("")
     : '<p class="empty">まだありません。今日いちばん大事なことを3つまで。</p>';
@@ -478,8 +487,14 @@ function renderPriorities(){
   $("priorityList").querySelectorAll("[data-pri-edit]").forEach((b) => {
     b.onclick = () => editPriority(b.dataset.priEdit);
   });
+  $("priorityList").querySelectorAll("[data-pri-move]").forEach((b) => {
+    b.onclick = () => movePriority(b.dataset.priMove);
+  });
   $("priorityList").querySelectorAll("[data-pri-del]").forEach((b) => {
     b.onclick = () => deletePriority(b.dataset.priDel);
+  });
+  $("priorityList").querySelectorAll(".item-text").forEach((t) => {
+    t.onclick = () => t.classList.toggle("expanded");
   });
 }
 function missionEntries(){
@@ -826,6 +841,66 @@ async function deletePriority(id){
   showUndoBar("「" + p.text + "」を削除しました。", async () => {
     const { id: _id, user_id: _u, created_at: _c, ...rest } = p;
     await sb.from("planner_priorities").insert({ id: p.id, ...rest });
+    await loadDataOrBanner();
+  });
+}
+async function movePriority(id){
+  const p = priorities.find((x) => x.id === id);
+  if (!p) return;
+  const body =
+    '<p>「' + esc(p.text) + '」を別の日へ移します。</p>' +
+    '<div class="row" style="margin-bottom:12px">' +
+      '<button type="button" class="small" data-move-days="1">明日</button>' +
+      '<button type="button" class="small" data-move-days="2">2日後</button>' +
+      '<button type="button" class="small" data-move-days="7">1週間後</button>' +
+    "</div>" +
+    '<label class="field">移動先の日付<input type="date" id="moveDateInput" value="' +
+      addDays(viewDate, 1) + '"></label>' +
+    '<p class="form-msg" id="movePriorityMsg" role="alert"></p>';
+  const dlg = openDialog("最優先事項を移動", body, "移動する");
+  const moveBtns = $("dialogBody").querySelectorAll("[data-move-days]");
+  const targetCount = (target) =>
+    priorities.filter((x) => x.date === target && x.id !== id).length;
+  const refreshMoveState = () => {
+    const target = $("moveDateInput").value;
+    const diff = target ? diffDays(viewDate, target) : -1;
+    moveBtns.forEach((b) =>
+      b.classList.toggle("selected", Number(b.dataset.moveDays) === diff));
+    let msg = "";
+    if (!target) msg = "移動先の日付を選んでください。";
+    else if (target === viewDate) msg = "今表示している日と同じです。別の日を選んでください。";
+    else if (targetCount(target) >= 3)
+      msg = "移動先（" + fmtJP(target) + "）は最優先事項が既に3件あります。先に1件減らしてください。";
+    $("movePriorityMsg").textContent = msg;
+    $("dialogOk").disabled = !!msg;
+  };
+  moveBtns.forEach((b) => {
+    b.onclick = () => {
+      $("moveDateInput").value = addDays(viewDate, Number(b.dataset.moveDays));
+      refreshMoveState();
+    };
+  });
+  $("moveDateInput").onchange = refreshMoveState;
+  $("moveDateInput").oninput = refreshMoveState;
+  refreshMoveState();
+  const ok = await dlg;
+  if (!ok) return;
+  const target = $("moveDateInput").value;
+  if (!target || target === viewDate) return;
+  if (targetCount(target) >= 3){
+    showError("移動先（" + fmtJP(target) + "）は最優先事項が既に3件あるので移せませんでした。");
+    return;
+  }
+  const before = { date: p.date, sort_order: p.sort_order };
+  const sort = priorities.filter((x) => x.date === target)
+    .reduce((s2, x) => Math.max(s2, x.sort_order), -1) + 1;
+  const { error } = await sb.from("planner_priorities")
+    .update({ date: target, sort_order: sort }).eq("id", id);
+  if (error){ showError(SAVE_ERR); return; }
+  p.date = target; p.sort_order = sort;
+  renderPriorities();
+  showUndoBar("「" + p.text + "」を" + fmtJP(target) + "へ移しました。", async () => {
+    await sb.from("planner_priorities").update(before).eq("id", id);
     await loadDataOrBanner();
   });
 }
