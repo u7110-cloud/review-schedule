@@ -151,6 +151,16 @@
   .purge-dialog .row{display:flex; gap:10px}
   .purge-dialog button{flex:1}
   .purge-dialog button.purge-ok{background:var(--red); border-color:var(--red); color:#fff; font-weight:700}
+  /* 遅れた復習のずらし確認ダイアログ（画面中央） */
+  #shiftOverlay{position:fixed; left:0; right:0; top:0; height:100%; background:rgba(0,0,0,.45); z-index:70;
+    display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box}
+  #shiftOverlay[hidden]{display:none}
+  .shift-dialog{background:var(--card); color:var(--ink); width:100%; max-width:420px;
+    border-radius:18px; padding:20px 16px; box-shadow:0 12px 40px rgba(0,0,0,.3)}
+  .shift-dialog p{margin:0 0 18px; font-size:1rem; line-height:1.6; word-break:break-word}
+  .shift-dialog .row{display:flex; gap:10px}
+  .shift-dialog button{flex:1}
+  .shift-dialog button.shift-ok{background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700}
 </style>
 </head>
 <body>
@@ -194,7 +204,7 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
-    <div class="app-version">バージョン v20（2026-12-24）</div>
+    <div class="app-version">バージョン v21（2026-12-26）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -301,6 +311,17 @@
     <div class="row">
       <button type="button" id="purgeCancel">キャンセル</button>
       <button type="button" id="purgeOk" class="purge-ok">完全に削除する</button>
+    </div>
+  </div>
+</div>
+
+<!-- 遅れた復習のずらし確認ダイアログ -->
+<div id="shiftOverlay" hidden>
+  <div class="shift-dialog" role="alertdialog" aria-modal="true" aria-labelledby="shiftMsg">
+    <p id="shiftMsg"></p>
+    <div class="row">
+      <button type="button" id="shiftNo">ずらさない</button>
+      <button type="button" id="shiftYes" class="shift-ok">ずらす</button>
     </div>
   </div>
 </div>
@@ -805,33 +826,41 @@ async function checkEntryInner(itemId, intervalIndex){
   completions.push(completion);
   renderDue(); renderDoneToday();
   setTimeout(renderList, 0);
+  // 遅れて完了したら、その場で（保存完了を待たずに）ずらすか聞く。
+  // 保存後に聞く形だと、保存中にプランナーへ切り替えたときに確認が消えてしまう。
+  const late = diffDays(completion.due_date, completion.completed_date);
+  const hasLater = intervalIndex < item.intervals.length - 1;
+  let shift = false;
+  if (late > 0 && hasLater){
+    const nextDue = addDays(item.base_date, item.intervals[intervalIndex + 1]);
+    shift = await askShift(item.title, late, nextDue);
+  }
   const { error } = await sb.from("review_completions").insert(completion);
   if (!error){
-    const late = diffDays(completion.due_date, completion.completed_date);
-    const hasLater = intervalIndex < item.intervals.length - 1;
-    if (late > 0 && hasLater){
-      const nextDue = addDays(item.base_date, item.intervals[intervalIndex + 1]);
-      if (confirm("「" + item.title + "」は予定より" + late + "日遅れて完了しました。\n次以降の復習も" + late + "日ずらしますか？\n（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）")){
-        const beforeIntervals = item.intervals.slice();
-        item.intervals = item.intervals.map((d, i) => i > intervalIndex ? d + late : d);
-        renderAll();
-        const { error: shiftError } = await sb.from("review_items")
-          .update({ intervals: item.intervals }).eq("id", item.id);
-        if (shiftError){
-          item.intervals = beforeIntervals; renderAll();
-          showError("次以降をずらす保存ができませんでした。完了だけ記録されています。");
-        } else {
-          showUndoBar("「" + item.title + "」の次以降を" + late + "日ずらしました。", async () => {
-            item.intervals = beforeIntervals;
-            completions = completions.filter((c) => c.id !== completion.id);
-            renderAll();
-            await sb.from("review_items").update({ intervals: beforeIntervals }).eq("id", item.id);
-            await sb.from("review_completions").delete().eq("id", completion.id);
-            await loadDataOrBanner();
-          });
-        }
+    let beforeIntervals = null;
+    if (shift){
+      beforeIntervals = item.intervals.slice();
+      item.intervals = item.intervals.map((d, i) => i > intervalIndex ? d + late : d);
+      renderAll();
+      const { error: shiftError } = await sb.from("review_items")
+        .update({ intervals: item.intervals }).eq("id", item.id);
+      if (shiftError){
+        item.intervals = beforeIntervals; beforeIntervals = null; renderAll();
+        showError("次以降をずらす保存ができませんでした。完了だけ記録されています。");
       }
     }
+    showUndoBar(beforeIntervals
+      ? "「" + item.title + "」の次以降を" + late + "日ずらしました。"
+      : "「" + item.title + "」を完了にしました。", async () => {
+      if (beforeIntervals){
+        item.intervals = beforeIntervals;
+        await sb.from("review_items").update({ intervals: beforeIntervals }).eq("id", item.id);
+      }
+      completions = completions.filter((c) => c.id !== completion.id);
+      renderAll();
+      await sb.from("review_completions").delete().eq("id", completion.id);
+      await loadDataOrBanner();
+    });
     return;
   }
   if (error){
@@ -1012,6 +1041,41 @@ $("purgeOverlay").addEventListener("click", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !$("purgeOverlay").hidden) closePurgeConfirm();
 });
+/* ---------- 遅れた復習のずらし確認ダイアログ（画面中央） ---------- */
+let shiftResolve = null;
+function askShift(title, late, nextDue){
+  $("shiftMsg").textContent = "「" + title + "」は予定より" + late + "日遅れて完了しました。"
+    + "次以降の復習も" + late + "日ずらしますか？"
+    + "（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）";
+  $("shiftYes").textContent = late + "日ずらす";
+  const ov = $("shiftOverlay");
+  ov.hidden = false;
+  const place = () => {
+    const vv = window.visualViewport;
+    if (vv){ ov.style.top = vv.offsetTop + "px"; ov.style.height = vv.height + "px"; }
+  };
+  place();
+  ov._place = place;
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", place);
+  document.body.style.overflow = "hidden";
+  return new Promise((res) => { shiftResolve = res; });
+}
+function closeShift(val){
+  const ov = $("shiftOverlay");
+  ov.hidden = true;
+  if (ov._place && window.visualViewport) window.visualViewport.removeEventListener("resize", ov._place);
+  document.body.style.overflow = "";
+  if (shiftResolve){ const r = shiftResolve; shiftResolve = null; r(val); }
+}
+$("shiftYes").onclick = () => closeShift(true);
+$("shiftNo").onclick = () => closeShift(false);
+$("shiftOverlay").addEventListener("click", (ev) => {
+  if (ev.target === $("shiftOverlay")) closeShift(false);
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !$("shiftOverlay").hidden) closeShift(false);
+});
+
 $("purgeOk").onclick = () => {
   if (purgeTargetId == null){ closePurgeConfirm(); return; }
   saveTrash(loadTrash().filter((t) => t.item.id !== purgeTargetId));

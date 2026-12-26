@@ -152,7 +152,7 @@
       <button type="button" class="small" id="refreshBtn">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
-    <div class="app-version">バージョン v26（2026-12-25）</div>
+    <div class="app-version">バージョン v27（2026-12-26）</div>
 
     <div class="datenav">
       <button type="button" id="prevDayBtn">← 前日</button>
@@ -359,10 +359,11 @@ const SAVE_ERR = "保存に失敗しました。通信を確認してもう一�
 
 /* ---------- ダイアログ ---------- */
 let dialogResolve = null;
-function openDialog(title, bodyHTML, okLabel){
+function openDialog(title, bodyHTML, okLabel, cancelLabel){
   $("dialogTitle").textContent = title;
   $("dialogBody").innerHTML = bodyHTML;
   $("dialogOk").textContent = okLabel || "OK";
+  $("dialogCancel").textContent = cancelLabel || "キャンセル";
   $("dialogOk").disabled = false;
   const ov = $("dialogOverlay");
   ov.hidden = false;
@@ -1077,6 +1078,18 @@ async function toggleReviewInner(entry, checked){
     const temp = { ...row, id: "pending-" + item.id + ":" + entry.intervalIndex };
     reviewCompletions.push(temp);
     renderMissions();
+    // 遅れて完了したら、その場で（保存完了を待たずに）ずらすか聞く。
+    // 保存後に聞く形だと、保存中にアプリを切り替えたときに確認が消えてしまう。
+    const late = diffDays(entry.due, viewDate);
+    let shift = false;
+    if (late > 0 && entry.intervalIndex < item.intervals.length - 1){
+      const nextDue = addDays(item.base_date, item.intervals[entry.intervalIndex + 1]);
+      shift = await openDialog("次以降もずらしますか？",
+        "<p>「" + esc(item.title) + "」は予定より" + late + "日遅れて完了しました。"
+        + "次以降の復習も" + late + "日ずらしますか？"
+        + "（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）</p>",
+        late + "日ずらす", "ずらさない");
+    }
     const { data, error } = await sb.from("review_completions").insert(row).select().single();
     reviewCompletions = reviewCompletions.filter((c) => c.id !== temp.id);
     if (error){
@@ -1086,21 +1099,17 @@ async function toggleReviewInner(entry, checked){
     }
     reviewCompletions.push(data);
     renderMissions();
-    const late = diffDays(entry.due, viewDate);
     let beforeIntervals = null;
-    if (late > 0 && entry.intervalIndex < item.intervals.length - 1){
-      const nextDue = addDays(item.base_date, item.intervals[entry.intervalIndex + 1]);
-      if (confirm("「" + item.title + "」は予定より" + late + "日遅れて完了しました。\n次以降の復習も" + late + "日ずらしますか？\n（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）")){
-        beforeIntervals = item.intervals.slice();
-        item.intervals = item.intervals.map((d, i) => i > entry.intervalIndex ? d + late : d);
-        const { error: shiftError } = await sb.from("review_items")
-          .update({ intervals: item.intervals }).eq("id", item.id);
-        if (shiftError){
-          item.intervals = beforeIntervals; beforeIntervals = null;
-          showError("次以降をずらす保存ができませんでした。完了だけ記録されています。");
-        }
-        renderMissions();
+    if (shift){
+      beforeIntervals = item.intervals.slice();
+      item.intervals = item.intervals.map((d, i) => i > entry.intervalIndex ? d + late : d);
+      const { error: shiftError } = await sb.from("review_items")
+        .update({ intervals: item.intervals }).eq("id", item.id);
+      if (shiftError){
+        item.intervals = beforeIntervals; beforeIntervals = null;
+        showError("次以降をずらす保存ができませんでした。完了だけ記録されています。");
       }
+      renderMissions();
     }
     showUndoBar("「" + item.title + " 復習」を完了にしました。" + (beforeIntervals ? "次以降も" + late + "日ずらしました。" : ""), async () => {
       if (beforeIntervals) await sb.from("review_items").update({ intervals: beforeIntervals }).eq("id", item.id);
