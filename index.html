@@ -204,7 +204,7 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
-    <div class="app-version">バージョン v21（2026-12-26）</div>
+    <div class="app-version">バージョン v22（2026-12-26）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -259,10 +259,6 @@
 
     <section id="listSection" aria-labelledby="listHeading">
       <h2 id="listHeading">📚 学習一覧 <span class="count zero" id="listCount">0</span></h2>
-            <div id="trashSection" hidden>
-        <h3>🗑 削除した科目</h3>
-        <div id="trashList"></div>
-      </div>
       <input type="text" inputmode="search" autocomplete="on" autocorrect="on" id="searchInput" placeholder="🔍 タイトル・メモで検索">
       <div class="filters" role="group" aria-label="絞り込み">
         <button type="button" data-filter="all" class="active">すべて</button>
@@ -662,7 +658,7 @@ async function refreshDoneBadgeFromAccount(){
 window.addEventListener("online", () => { syncDoneBadgeSeen(); });
 
 /* ---------- 描画 ---------- */
-function renderAll(){ renderDue(); renderDoneToday(); renderList(); if (typeof renderTrash === "function") renderTrash(); }
+function renderAll(){ renderDue(); renderDoneToday(); renderList(); }
 
 function renderDue(){
   const today = todayYMD();
@@ -974,47 +970,11 @@ async function undoRestart(itemId, needConfirm){
   }
 }
 
-/* ---------- 削除した科目（いつでも戻せる） ---------- */
-const TRASH_KEY = "reviewScheduleDeleted";
-function loadTrash(){
-  try { return JSON.parse(localStorage.getItem(TRASH_KEY) || "[]"); } catch(e){ return []; }
-}
-function saveTrash(list){
-  try { localStorage.setItem(TRASH_KEY, JSON.stringify(list)); } catch(e){}
-}
-function renderTrash(){
-  const list = loadTrash();
-  const sec = $("trashSection");
-  if (!sec) return;
-  sec.hidden = false;
-  if (list.length === 0){ $("trashList").innerHTML = '<p class="hint">削除した科目はありません。</p>'; return; }
-  $("trashList").innerHTML = list.map((snap, idx) =>
-    '<div class="card"><div class="card-title">' + esc(snap.item.title) + '</div>'
-    + '<div class="card-actions"><button type="button" class="small" data-restore-trash="' + idx + '">↩ 元に戻す</button>'
-    + '<button type="button" class="small danger" data-purge-trash="' + idx + '">完全に消す</button></div></div>'
-  ).join("");
-}
-document.addEventListener("click", (e) => {
-  const r = e.target.closest("[data-restore-trash]");
-  if (r){
-    const list = loadTrash();
-    const snap = list[Number(r.dataset.restoreTrash)];
-    if (snap) restoreDeleted(snap);
-    return;
-  }
-  const pg = e.target.closest("[data-purge-trash]");
-  if (pg){
-    const list = loadTrash();
-    const snap = list[Number(pg.dataset.purgeTrash)];
-    if (snap) openPurgeConfirm(snap);
-  }
-});
-
 /* ---------- 完全削除の確認ダイアログ（画面中央） ---------- */
 let purgeTargetId = null;
-function openPurgeConfirm(snap){
-  purgeTargetId = snap.item.id;
-  $("purgeMsg").textContent = "『" + snap.item.title + "』を本当に削除しますか？この操作は取り消せません。";
+function openPurgeConfirm(item){
+  purgeTargetId = item.id;
+  $("purgeMsg").textContent = "『" + item.title + "』を本当に削除しますか？この操作は取り消せません。";
   const ov = $("purgeOverlay");
   ov.hidden = false;
   const place = () => {
@@ -1078,12 +1038,17 @@ document.addEventListener("keydown", (ev) => {
 
 $("purgeOk").onclick = () => {
   if (purgeTargetId == null){ closePurgeConfirm(); return; }
-  saveTrash(loadTrash().filter((t) => t.item.id !== purgeTargetId));
+  const targetId = purgeTargetId;
   closePurgeConfirm();
-  renderTrash();
+  deleteItem(targetId);
 };
 
-/* ---------- 削除（undo付き） ---------- */
+/* ---------- 削除（確認ダイアログで完全に削除） ---------- */
+function requestDelete(itemId){
+  const item = findItem(itemId);
+  if (!item) return;
+  openPurgeConfirm(item);
+}
 async function deleteItem(itemId){
   const item = findItem(itemId);
   if (!item) return;
@@ -1094,51 +1059,13 @@ async function deleteItem(itemId){
   };
   items = items.filter((i) => i.id !== item.id);
   completions = completions.filter((c) => c.item_id !== item.id);
-  const trash = loadTrash();
-  trash.push(snapshot);
-  saveTrash(trash);
   renderAll();
-  renderTrash();
-  showUndoBar("「" + snapshot.item.title + "」を削除しました。下の「削除した科目」からいつでも戻せます。",
-    () => restoreDeleted(snapshot));
-  clearTimeout(undoTimer);
   const { error } = await sb.from("review_items").delete().eq("id", item.id);
   if (error){
     items.push(snapshot.item);
     completions = completions.concat(snapshot.completions);
     renderAll();
-    hideUndoBar();
     showError("削除を保存できませんでした。元に戻しました。");
-  }
-}
-
-async function restoreDeleted(snapshot){
-  saveTrash(loadTrash().filter((t) => t.item.id !== snapshot.item.id));
-  renderTrash();
-  items.push(snapshot.item);
-  completions = completions.concat(snapshot.completions);
-  renderAll();
-  const itemRow = Object.assign({}, snapshot.item);
-  delete itemRow.created_at;
-  delete itemRow.updated_at;
-  const ins = await sb.from("review_items").insert(itemRow);
-  let failed = !!ins.error;
-  if (!failed && snapshot.completions.length > 0){
-    const rows = snapshot.completions.map((c) => {
-      const row = Object.assign({}, c);
-      delete row.created_at;
-      return row;
-    });
-    const cins = await sb.from("review_completions").insert(rows);
-    failed = !!cins.error;
-  }
-  if (failed){
-    items = items.filter((i) => i.id !== snapshot.item.id);
-    completions = completions.filter((c) => c.item_id !== snapshot.item.id);
-    renderAll();
-    showError("削除の取り消しを保存できませんでした。もう一度お試しください。");
-    showUndoBar("「" + snapshot.item.title + "」を削除しました。",
-      () => restoreDeleted(snapshot));
   }
 }
 
@@ -1317,7 +1244,7 @@ document.addEventListener("click", (ev) => {
   if (!btn) return;
   const id = btn.dataset.id;
   if (btn.dataset.action === "edit") openEdit(id);
-  else if (btn.dataset.action === "delete") deleteItem(id);
+  else if (btn.dataset.action === "delete") requestDelete(id);
   else if (btn.dataset.action === "restart") restartItem(id);
   else if (btn.dataset.action === "undo-restart") undoRestart(id, true);
 });
