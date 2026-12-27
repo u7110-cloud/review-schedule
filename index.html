@@ -161,6 +161,16 @@
   .shift-dialog .row{display:flex; gap:10px}
   .shift-dialog button{flex:1}
   .shift-dialog button.shift-ok{background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700}
+  /* やり直しの確認ダイアログ（画面中央） */
+  #restartOverlay{position:fixed; left:0; right:0; top:0; height:100%; background:rgba(0,0,0,.45); z-index:70;
+    display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box}
+  #restartOverlay[hidden]{display:none}
+  .restart-dialog{background:var(--card); color:var(--ink); width:100%; max-width:420px;
+    border-radius:18px; padding:20px 16px; box-shadow:0 12px 40px rgba(0,0,0,.3)}
+  .restart-dialog p{margin:0 0 18px; font-size:1rem; line-height:1.6; word-break:break-word}
+  .restart-dialog .row{display:flex; gap:10px}
+  .restart-dialog button{flex:1}
+  .restart-dialog button.restart-ok{background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700}
 </style>
 </head>
 <body>
@@ -204,7 +214,7 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
-    <div class="app-version">バージョン v22（2026-12-26）</div>
+    <div class="app-version">バージョン v23（2026-12-27）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -318,6 +328,17 @@
     <div class="row">
       <button type="button" id="shiftNo">ずらさない</button>
       <button type="button" id="shiftYes" class="shift-ok">ずらす</button>
+    </div>
+  </div>
+</div>
+
+<!-- やり直しの確認ダイアログ -->
+<div id="restartOverlay" hidden>
+  <div class="restart-dialog" role="alertdialog" aria-modal="true" aria-labelledby="restartMsg">
+    <p id="restartMsg"></p>
+    <div class="row">
+      <button type="button" id="restartCancel">キャンセル</button>
+      <button type="button" id="restartOk" class="restart-ok">やり直す</button>
     </div>
   </div>
 </div>
@@ -970,6 +991,47 @@ async function undoRestart(itemId, needConfirm){
   }
 }
 
+/* ---------- やり直しの確認ダイアログ（画面中央） ---------- */
+let restartTargetId = null;
+function requestRestart(itemId){
+  const item = findItem(itemId);
+  if (!item) return;
+  restartTargetId = item.id;
+  $("restartMsg").textContent = "『" + item.title + "』をもう一度1日後からやり直しますか？"
+    + "今の周回のチェックは表示されなくなります（後から元に戻すこともできます）。";
+  const ov = $("restartOverlay");
+  ov.hidden = false;
+  const place = () => {
+    const vv = window.visualViewport;
+    if (vv){ ov.style.top = vv.offsetTop + "px"; ov.style.height = vv.height + "px"; }
+  };
+  place();
+  ov._place = place;
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", place);
+  document.body.style.overflow = "hidden";
+  $("restartCancel").focus();
+}
+function closeRestartConfirm(){
+  const ov = $("restartOverlay");
+  ov.hidden = true;
+  if (ov._place && window.visualViewport) window.visualViewport.removeEventListener("resize", ov._place);
+  document.body.style.overflow = "";
+  restartTargetId = null;
+}
+$("restartCancel").onclick = () => closeRestartConfirm();
+$("restartOverlay").addEventListener("click", (ev) => {
+  if (ev.target === $("restartOverlay")) closeRestartConfirm();
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !$("restartOverlay").hidden) closeRestartConfirm();
+});
+$("restartOk").onclick = () => {
+  if (restartTargetId == null){ closeRestartConfirm(); return; }
+  const targetId = restartTargetId;
+  closeRestartConfirm();
+  restartItem(targetId);
+};
+
 /* ---------- 完全削除の確認ダイアログ（画面中央） ---------- */
 let purgeTargetId = null;
 function openPurgeConfirm(item){
@@ -1245,7 +1307,7 @@ document.addEventListener("click", (ev) => {
   const id = btn.dataset.id;
   if (btn.dataset.action === "edit") openEdit(id);
   else if (btn.dataset.action === "delete") requestDelete(id);
-  else if (btn.dataset.action === "restart") restartItem(id);
+  else if (btn.dataset.action === "restart") requestRestart(id);
   else if (btn.dataset.action === "undo-restart") undoRestart(id, true);
 });
 $("searchInput").addEventListener("input", renderList);
