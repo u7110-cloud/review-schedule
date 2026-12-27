@@ -72,6 +72,11 @@
   #priorityList .item-tools{width:100%;justify-content:flex-end}
   #priorityList .item-tools button{min-height:34px;padding:4px 10px}
   .app-version{text-align:right;color:var(--sub);font-size:.72rem;margin:-6px 0 10px}
+  .mission-search{display:flex;gap:8px;margin:0 0 10px}
+  .mission-search input{flex:1;min-width:0}
+  .mission-search button{flex:none;min-width:44px;font-size:1.05rem}
+  .mission-search button[hidden]{display:none}
+  .drag-handle.disabled{opacity:.25;cursor:default}
   .item-row.done .item-text{color:var(--sub);text-decoration:line-through}
   .item-meta{color:var(--sub);font-size:.82rem;margin-top:2px;word-break:break-word}
   .item-tools{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
@@ -152,7 +157,7 @@
       <button type="button" class="small" id="refreshBtn">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
-    <div class="app-version">バージョン v27（2026-12-26）</div>
+    <div class="app-version">バージョン v28（2026-12-28）</div>
 
     <div class="datenav">
       <button type="button" id="prevDayBtn">← 前日</button>
@@ -180,6 +185,11 @@
 
     <section class="mission" aria-labelledby="missionHeading">
       <h2 id="missionHeading">🔥 今日のミッション <span class="count" id="missionCount">あと0件</span></h2>
+      <div class="mission-search">
+        <input type="text" id="missionSearchInput" placeholder="ミッションを検索" maxlength="100"
+          inputmode="search" autocomplete="on" autocorrect="on" aria-label="ミッションを検索">
+        <button type="button" id="missionSearchClear" aria-label="検索を消す" hidden>×</button>
+      </div>
       <div class="progress-track"><div class="progress-fill" id="missionProgress" style="width:0%"></div></div>
       <div id="missionList"></div>
       <form class="addrow" id="missionAddForm">
@@ -330,6 +340,7 @@ let priorities = [], missions = [], blocks = [], notes = [];
 let reviewItems = [], reviewCompletions = [], dismissals = [];
 let undoTimer = null, errorTimer = null;
 let noteDirty = false;
+let missionSearch = ""; // 日付を切り替えても保持する（過去日でも同じ言葉で探せるように）
 
 const dayPriorities = () => priorities.filter((p) => p.date === viewDate)
   .sort((a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at)));
@@ -507,6 +518,20 @@ function entryKey(e){
   return e.kind === "manual" ? "m:" + e.mission.id
     : "r:" + e.item.id + "|" + e.intervalIndex + "|" + e.item.cycle_number;
 }
+function entryName(e){
+  return e.kind === "manual" ? e.mission.text : e.item.title + " 復習";
+}
+function normalizeSearch(s){
+  return String(s == null ? "" : s).normalize("NFKC").trim().toLowerCase();
+}
+function missionSearchQuery(){
+  return normalizeSearch(missionSearch);
+}
+function filterMissionEntries(entries, query){
+  const q = normalizeSearch(query);
+  if (!q) return entries.slice();
+  return entries.filter((e) => normalizeSearch(entryName(e)).includes(q));
+}
 function loadMissionOrder(){
   try { return JSON.parse(localStorage.getItem("plannerMissionOrder") || "{}") || {}; }
   catch (e) { return {}; }
@@ -528,6 +553,7 @@ function orderedEntries(all){
   });
 }
 function reorderEntry(key, dir){
+  if (missionSearchQuery()) return; // 検索中は並び替えしない（絞り込み表示で順序を壊さないため）
   const { all } = missionEntries();
   const ordered = orderedEntries(all);
   const keys = ordered.map(entryKey);
@@ -550,12 +576,23 @@ function reorderEntry(key, dir){
 }
 function renderMissions(){
   const { review, all } = missionEntries();
-  const ordered = orderedEntries(all);
+  const orderedAll = orderedEntries(all);
+  const query = missionSearchQuery();
+  const ordered = filterMissionEntries(orderedAll, missionSearch);
+  const searching = !!query;
   const remaining = all.filter((e) => !e.done).length;
   $("missionCount").textContent = all.length && remaining === 0 ? "全部完了！" : "あと" + remaining + "件";
   $("missionCount").classList.toggle("zero", all.length > 0 && remaining === 0);
   $("missionProgress").style.width =
     (all.length ? Math.round((all.length - remaining) / all.length * 100) : 0) + "%";
+  // 検索欄は一覧の外にあるので再描画で消えない。表示だけ検索語に合わせる
+  const searchInput = $("missionSearchInput");
+  if (searchInput && searchInput.value !== missionSearch) searchInput.value = missionSearch;
+  const clearBtn = $("missionSearchClear");
+  if (clearBtn) clearBtn.hidden = !missionSearch;
+  const dragHandle = searching
+    ? '<span class="drag-handle disabled" aria-label="検索中は並び替えできません" title="検索中は並び替えできません">⠿</span>'
+    : '<span class="drag-handle" aria-label="ドラッグして並び替え">⠿</span>';
   const upDown = (e, i) =>
     '<button type="button" data-entry-up="' + entryKey(e) + '"' + (i === 0 ? " disabled" : "") + ' aria-label="上へ">↑</button>' +
     '<button type="button" data-entry-down="' + entryKey(e) + '"' + (i === ordered.length - 1 ? " disabled" : "") + ' aria-label="下へ">↓</button>';
@@ -563,7 +600,7 @@ function renderMissions(){
     if (e.kind === "manual"){
       const m = e.mission;
       return '<div class="item-row' + (m.done ? " done" : "") + '" data-entry-key="' + entryKey(e) + '">' +
-        '<span class="drag-handle" aria-label="ドラッグして並び替え">⠿</span>' +
+        dragHandle +
         '<input type="checkbox" data-mis-check="' + m.id + '"' + (m.done ? " checked" : "") +
           ' aria-label="完了にする">' +
         '<div class="item-main"><div class="item-text">' + esc(m.text) + "</div></div>" +
@@ -578,7 +615,7 @@ function renderMissions(){
       ? e.days + "日後の復習・完了"
       : e.days + "日後の復習（予定 " + fmtJP(e.due) + "）";
     return '<div class="item-row' + (e.done ? " done" : "") + '" data-entry-key="' + entryKey(e) + '">' +
-      '<span class="drag-handle" aria-label="ドラッグして並び替え">⠿</span>' +
+      dragHandle +
       '<input type="checkbox" data-rev-check="' + key + '"' + (e.done ? " checked" : "") +
         ' aria-label="復習を完了にする">' +
       '<div class="item-main"><div class="item-text">' + esc(e.item.title) + " 復習 " +
@@ -591,7 +628,9 @@ function renderMissions(){
       "</div></div>";
   }).join("");
   $("missionList").innerHTML = html ||
-    '<p class="empty">ミッションはありません。🎉</p>';
+    (searching
+      ? '<p class="empty">『' + esc(missionSearch.trim()) + '』に合うミッションはありません。</p>'
+      : '<p class="empty">ミッションはありません。🎉</p>');
   const findReview = (key) => {
     const [itemId, idx] = key.split("|");
     return review.find((e) => e.item.id === itemId && e.intervalIndex === Number(idx));
@@ -627,6 +666,7 @@ function renderMissions(){
   attachMissionDrag();
 }
 function attachMissionDrag(){
+  if (missionSearchQuery()) return; // 検索中はドラッグ並び替えを無効にする
   const list = $("missionList");
   list.querySelectorAll(".item-row[data-entry-key]").forEach((row) => {
     const handle = row.querySelector(".drag-handle");
@@ -1030,6 +1070,17 @@ async function moveMission(id){
     await loadDataOrBanner();
   });
 }
+/* ミッション検索（日付を切り替えても検索語は保持し、過去日・未来日でも同じ言葉で探せる） */
+$("missionSearchInput").addEventListener("input", () => {
+  missionSearch = $("missionSearchInput").value;
+  renderMissions();
+});
+$("missionSearchClear").onclick = () => {
+  missionSearch = "";
+  $("missionSearchInput").value = "";
+  renderMissions();
+  $("missionSearchInput").focus();
+};
 $("missionAddForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   if (!requireReady()) return;
