@@ -117,10 +117,10 @@
   .total-line{font-size:1.05rem;font-weight:800;margin:2px 0 10px}
   /* 下部バー・ダイアログ */
   #bottomStack{position:fixed;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));z-index:90;display:flex;flex-direction:column;gap:8px;padding:0 12px;pointer-events:none}
-  .bottom-bar{pointer-events:auto;max-width:732px;width:100%;margin:0 auto;display:flex;align-items:center;gap:10px;border-radius:12px;padding:10px 12px;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  .bottom-bar{pointer-events:none;max-width:732px;width:100%;margin:0 auto;display:flex;align-items:center;gap:10px;border-radius:12px;padding:10px 12px;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.25)}
   .bottom-bar[hidden]{display:none}
   .bottom-bar .msg{flex:1;font-size:.95rem;word-break:break-word}
-  .bottom-bar button{min-height:44px;border:none;font-weight:700}
+  .bottom-bar button{pointer-events:auto;min-height:44px;border:none;font-weight:700}
   #undoBar{background:#111827}#undoBar button{background:#fff;color:#111827}
   #undoBar button.close{background:none;color:#fff;font-size:1.2rem;padding:8px}
   #errorBanner{background:var(--red)}#errorBanner button{background:none;color:#fff;font-size:1.2rem;padding:8px}
@@ -157,7 +157,7 @@
       <button type="button" class="small" id="refreshBtn">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
-    <div class="app-version">バージョン v28（2026-12-28）</div>
+    <div class="app-version">バージョン v29（2026-12-31）</div>
 
     <div class="datenav">
       <button type="button" id="prevDayBtn">← 前日</button>
@@ -341,6 +341,9 @@ let reviewItems = [], reviewCompletions = [], dismissals = [];
 let undoTimer = null, errorTimer = null;
 let noteDirty = false;
 let missionSearch = ""; // 日付を切り替えても保持する（過去日でも同じ言葉で探せるように）
+const pendingDone = new Map(); // "table:id" -> {done} 保存中のチェック状態（再読み込みで消さない）
+const pendingReviewCompletions = new Map(); // temp.id -> 保存中の復習完了記録
+const pendingReviewUnchecks = new Set(); // 削除保存中の復習 completion.id
 
 const dayPriorities = () => priorities.filter((p) => p.date === viewDate)
   .sort((a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at)));
@@ -367,6 +370,56 @@ function showError(msg){
 }
 $("errorClose").onclick = () => { $("errorBanner").hidden = true; };
 const SAVE_ERR = "保存に失敗しました。通信を確認してもう一度お試しください。";
+/* 保存が1回失敗しても、押し直しなしで済むよう1回だけ再試行する。
+   チェック表示はこの間も付けたまま（pending系で再読み込みにも消されない）。
+   23505（既に記録済み）は再試行せず、呼び出し側で完了済みとして扱う。 */
+async function saveWithRetry(run){
+  let res = await run();
+  if (res && res.error && res.error.code !== "23505"){
+    await new Promise((r) => setTimeout(r, 800));
+    res = await run();
+  }
+  return res;
+}
+/* 保存中のチェック（楽観的更新）を、再読み込みで消さない。 */
+function applyPendingChecks(){
+  const lists = { planner_priorities: priorities, planner_missions: missions, planner_blocks: blocks };
+  for (const [key, token] of pendingDone){
+    const sep = key.indexOf(":");
+    const list = lists[key.slice(0, sep)];
+    const item = list && list.find((x) => x.id === key.slice(sep + 1));
+    if (item) item.done = token.done;
+  }
+  for (const pending of pendingReviewCompletions.values()){
+    if (!reviewCompletions.some((c) => c.id === pending.id
+        || (c.item_id === pending.item_id
+          && c.cycle_number === pending.cycle_number
+          && c.interval_index === pending.interval_index))){
+      reviewCompletions.push(pending);
+    }
+  }
+  if (pendingReviewUnchecks.size){
+    reviewCompletions = reviewCompletions.filter((c) => !pendingReviewUnchecks.has(c.id));
+  }
+}
+/* 手動ミッション・最優先事項・時間ブロック共通のチェック保存 */
+async function toggleDone(table, list, id, done, render){
+  const item = list.find((x) => x.id === id);
+  if (!item) return;
+  const key = table + ":" + id;
+  const token = { done };
+  pendingDone.set(key, token);
+  item.done = done; render();
+  const { error } = await saveWithRetry(() => sb.from(table).update({ done }).eq("id", id));
+  const isCurrent = pendingDone.get(key) === token;
+  if (isCurrent) pendingDone.delete(key);
+  if (error && isCurrent){
+    const cur = (table === "planner_priorities" ? priorities
+      : table === "planner_missions" ? missions : blocks).find((x) => x.id === id);
+    if (cur) cur.done = !done;
+    render(); showError(SAVE_ERR);
+  }
+}
 
 /* ---------- ダイアログ ---------- */
 let dialogResolve = null;
@@ -430,6 +483,7 @@ async function loadData(){
       priorities = []; missions = []; blocks = []; notes = []; dismissals = [];
       reviewItems = ri.error ? [] : (ri.data || []);
       reviewCompletions = rc.error ? [] : (rc.data || []);
+      applyPendingChecks();
       renderAll();
       return false;
     }
@@ -445,6 +499,7 @@ async function loadData(){
   reviewItems = ri.data || [];
   reviewCompletions = rc.data || [];
   dismissals = di.data || [];
+  applyPendingChecks();
   renderAll();
   return true;
 }
@@ -852,11 +907,7 @@ function renderAll(){
 
 /* ---------- 最優先事項 ---------- */
 async function togglePriority(id, done){
-  const p = priorities.find((x) => x.id === id);
-  if (!p) return;
-  p.done = done; renderPriorities();
-  const { error } = await sb.from("planner_priorities").update({ done }).eq("id", id);
-  if (error){ p.done = !done; renderPriorities(); showError(SAVE_ERR); }
+  await toggleDone("planner_priorities", priorities, id, done, renderPriorities);
 }
 async function editPriority(id){
   const p = priorities.find((x) => x.id === id);
@@ -966,11 +1017,7 @@ $("priorityAddForm").addEventListener("submit", async (ev) => {
 
 /* ---------- 今日のミッション（手動） ---------- */
 async function toggleMission(id, done){
-  const m = missions.find((x) => x.id === id);
-  if (!m) return;
-  m.done = done; renderMissions();
-  const { error } = await sb.from("planner_missions").update({ done }).eq("id", id);
-  if (error){ m.done = !done; renderMissions(); showError(SAVE_ERR); }
+  await toggleDone("planner_missions", missions, id, done, renderMissions);
 }
 async function editMission(id){
   const m = missions.find((x) => x.id === id);
@@ -1127,6 +1174,7 @@ async function toggleReviewInner(entry, checked){
       completed_date: viewDate
     };
     const temp = { ...row, id: "pending-" + item.id + ":" + entry.intervalIndex };
+    pendingReviewCompletions.set(temp.id, temp);
     reviewCompletions.push(temp);
     renderMissions();
     // 遅れて完了したら、その場で（保存完了を待たずに）ずらすか聞く。
@@ -1141,14 +1189,30 @@ async function toggleReviewInner(entry, checked){
         + "（次回 " + fmtJP(nextDue) + " → " + fmtJP(addDays(nextDue, late)) + "）</p>",
         late + "日ずらす", "ずらさない");
     }
-    const { data, error } = await sb.from("review_completions").insert(row).select().single();
+    const { data, error } = await saveWithRetry(() =>
+      sb.from("review_completions").insert(row).select().single());
+    pendingReviewCompletions.delete(temp.id);
     reviewCompletions = reviewCompletions.filter((c) => c.id !== temp.id);
-    if (error){
-      if (error.code !== "23505") showError("完了にできませんでした。通信を確認して「↻ 更新」で確認してください。");
+    if (error && error.code !== "23505"){
+      showError("完了にできませんでした。通信を確認して「↻ 更新」で確認してください。");
       await loadDataOrBanner();
       return;
     }
-    reviewCompletions.push(data);
+    if (error){
+      // 23505 = 既に完了が記録済み（他端末・前回の保存が実は入っていた等）。
+      // チェックを外さず完了として扱い、ずらし確認の結果とundoもそのまま進める。
+      await loadDataOrBanner();
+      if (!reviewCompletions.some((c) => c.item_id === row.item_id
+          && c.cycle_number === row.cycle_number
+          && c.interval_index === row.interval_index)){
+        reviewCompletions.push(temp);
+      }
+    } else if (!reviewCompletions.some((c) => c.id === data.id
+        || (c.item_id === row.item_id
+          && c.cycle_number === row.cycle_number
+          && c.interval_index === row.interval_index))){
+      reviewCompletions.push(data);
+    }
     renderMissions();
     let beforeIntervals = null;
     if (shift){
@@ -1164,15 +1228,27 @@ async function toggleReviewInner(entry, checked){
     }
     showUndoBar("「" + item.title + " 復習」を完了にしました。" + (beforeIntervals ? "次以降も" + late + "日ずらしました。" : ""), async () => {
       if (beforeIntervals) await sb.from("review_items").update({ intervals: beforeIntervals }).eq("id", item.id);
-      await sb.from("review_completions").delete().eq("id", data.id);
+      await sb.from("review_completions").delete()
+        .eq("item_id", row.item_id)
+        .eq("cycle_number", row.cycle_number)
+        .eq("interval_index", row.interval_index);
       await loadDataOrBanner();
     });
   } else {
     const comp = entry.completion;
     if (!comp){ renderMissions(); return; }
-    const { error } = await sb.from("review_completions").delete().eq("id", comp.id);
-    if (error){ showError(SAVE_ERR); renderMissions(); return; }
+    pendingReviewUnchecks.add(comp.id);
     reviewCompletions = reviewCompletions.filter((c) => c.id !== comp.id);
+    renderMissions();
+    const { error } = await saveWithRetry(() => sb.from("review_completions").delete()
+      .eq("item_id", comp.item_id)
+      .eq("cycle_number", comp.cycle_number)
+      .eq("interval_index", comp.interval_index));
+    pendingReviewUnchecks.delete(comp.id);
+    if (error){
+      if (!reviewCompletions.some((c) => c.id === comp.id)) reviewCompletions.push(comp);
+      renderMissions(); showError(SAVE_ERR); return;
+    }
     renderMissions();
     showUndoBar("「" + item.title + " 復習」の完了を取り消しました。", async () => {
       const { id: _id, user_id: _u, created_at: _c, ...rest } = comp;
@@ -1202,11 +1278,7 @@ async function dismissReview(entry){
 
 /* ---------- 時間ブロック ---------- */
 async function toggleBlock(id, done){
-  const b = blocks.find((x) => x.id === id);
-  if (!b) return;
-  b.done = done; renderBlocks(); renderStudy();
-  const { error } = await sb.from("planner_blocks").update({ done }).eq("id", id);
-  if (error){ b.done = !done; renderBlocks(); renderStudy(); showError(SAVE_ERR); }
+  await toggleDone("planner_blocks", blocks, id, done, () => { renderBlocks(); renderStudy(); });
 }
 async function deleteBlock(id){
   const b = blocks.find((x) => x.id === id);
