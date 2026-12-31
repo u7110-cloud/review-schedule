@@ -157,7 +157,7 @@
       <button type="button" class="small" id="refreshBtn">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
-    <div class="app-version">バージョン v30（2026-12-31）</div>
+    <div class="app-version">バージョン v31（2026-12-31）</div>
 
     <div class="datenav">
       <button type="button" id="prevDayBtn">← 前日</button>
@@ -1222,6 +1222,9 @@ function forgetSharedToggle(target){
   saveSharedToggles(state);
 }
 function markSharedToggleSynced(target){
+  // オフラインキューに溜まった変更は「成功」応答でもまだDBに入っていない。
+  // 未送信のまま残し、次に開いたときにDBと照合して送り直す。
+  if (window.__offlineQueueLength && window.__offlineQueueLength() > 0) return;
   const state = loadSharedToggles();
   let changed = false;
   for (const list of [state.checks, state.unchecks]){
@@ -1237,8 +1240,14 @@ function markSharedToggleSynced(target){
 function applySharedToggles(){
   const shared = loadSharedToggles();
   if (shared.unchecks.length){
-    const removed = new Set(shared.unchecks.map(sharedCompletionKey));
-    reviewCompletions = reviewCompletions.filter((c) => !removed.has(sharedCompletionKey(c)));
+    // 取り消し記録より後に作られた完了（別アプリで付け直した分）は隠さない
+    const removed = new Map(shared.unchecks.map((u) => [sharedCompletionKey(u), u.ts]));
+    reviewCompletions = reviewCompletions.filter((c) => {
+      const ts = removed.get(sharedCompletionKey(c));
+      if (ts == null) return true;
+      const created = Date.parse(c.created_at || "");
+      return !isNaN(created) && created > ts;
+    });
   }
   for (const local of shared.checks){
     if (!reviewCompletions.some((c) => sharedCompletionKey(c) === sharedCompletionKey(local))){
@@ -1252,10 +1261,25 @@ let flushingSharedToggles = false;
 async function flushSharedToggles(dbCompletions){
   if (flushingSharedToggles || !sb || !currentUser) return;
   const shared = loadSharedToggles();
-  const pendingChecks = shared.checks.filter((c) => c.pendingSync
-    && !(dbCompletions || []).some((d) => sharedCompletionKey(d) === sharedCompletionKey(c)));
-  const pendingUnchecks = shared.unchecks.filter((c) => c.pendingSync
-    && (dbCompletions || []).some((d) => sharedCompletionKey(d) === sharedCompletionKey(c)));
+  const db = dbCompletions || [];
+  // pendingSyncでなくても、端末内記録とDBが食い違っていたら送り直す。
+  // オフラインキューの仮成功で「送信済み」扱いになったままDBに入って
+  // いない完了が、チェック済み表示だけ残って復習側に反映されないため。
+  const pendingChecks = shared.checks.filter((c) =>
+    !db.some((d) => sharedCompletionKey(d) === sharedCompletionKey(c)));
+  const pendingUnchecks = shared.unchecks.filter((u) =>
+    db.some((d) => sharedCompletionKey(d) === sharedCompletionKey(u)
+      && !(Date.parse(d.created_at || "") > u.ts)));
+  // DBと既に一致している分の未送信印は落とす
+  for (const c of shared.checks){
+    if (c.pendingSync && db.some((d) => sharedCompletionKey(d) === sharedCompletionKey(c))){
+      markSharedToggleSynced(c);
+    }
+  }
+  for (const u of shared.unchecks){
+    if (u.pendingSync && !pendingUnchecks.includes(u)) markSharedToggleSynced(u);
+  }
+  if (window.__flushOfflineQueue) window.__flushOfflineQueue();
   if (!pendingChecks.length && !pendingUnchecks.length) return;
   flushingSharedToggles = true;
   try {
