@@ -227,7 +227,7 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
-    <div class="app-version">バージョン v26（2026-12-31）</div>
+    <div class="app-version">バージョン v27（2026-12-31）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -851,22 +851,70 @@ function loadLocalToggles(){
 function saveLocalToggles(state){
   try { localStorage.setItem(localToggleKey(), JSON.stringify(state)); } catch (e) {}
 }
-function rememberLocalCheck(completion){
+function rememberLocalCheck(completion, pendingSync){
   const state = loadLocalToggles();
   state.unchecks = state.unchecks.filter((c) => completionKey(c) !== completionKey(completion));
   state.checks = state.checks.filter((c) => completionKey(c) !== completionKey(completion));
-  state.checks.push(Object.assign({}, completion, { ts: Date.now() }));
+  const entry = Object.assign({}, completion, { ts: Date.now() });
+  if (pendingSync) entry.pendingSync = true; else delete entry.pendingSync;
+  state.checks.push(entry);
   saveLocalToggles(state);
 }
-function rememberLocalUncheck(target){
+function rememberLocalUncheck(target, pendingSync){
   const state = loadLocalToggles();
   state.checks = state.checks.filter((c) => completionKey(c) !== completionKey(target));
   state.unchecks = state.unchecks.filter((c) => completionKey(c) !== completionKey(target));
-  state.unchecks.push({
+  const entry = {
     item_id: target.item_id, cycle_number: target.cycle_number,
     interval_index: target.interval_index, ts: Date.now(),
-  });
+  };
+  if (pendingSync) entry.pendingSync = true;
+  state.unchecks.push(entry);
   saveLocalToggles(state);
+}
+function markLocalToggleSynced(target){
+  const state = loadLocalToggles();
+  let changed = false;
+  for (const list of [state.checks, state.unchecks]){
+    for (const c of list){
+      if (completionKey(c) === completionKey(target) && c.pendingSync){
+        delete c.pendingSync; changed = true;
+      }
+    }
+  }
+  if (changed) saveLocalToggles(state);
+}
+/* 保存途中でアプリを切り替えて止まった完了／取り消し（pendingSync）をDBへ送り直す。
+   プランナー側でチェックした分も同じ記録に入るので、こちらを開いた時点で揃う。 */
+let flushingLocalToggles = false;
+async function flushPendingLocalToggles(dbCompletions){
+  if (flushingLocalToggles || !sb || !currentUser) return;
+  const state = loadLocalToggles();
+  const pendingChecks = state.checks.filter((c) => c.pendingSync
+    && !(dbCompletions || []).some((d) => completionKey(d) === completionKey(c)));
+  const pendingUnchecks = state.unchecks.filter((c) => c.pendingSync
+    && (dbCompletions || []).some((d) => completionKey(d) === completionKey(c)));
+  if (!pendingChecks.length && !pendingUnchecks.length) return;
+  flushingLocalToggles = true;
+  try {
+    for (const local of pendingChecks){
+      const row = Object.assign({}, local);
+      delete row.ts; delete row.pendingSync;
+      const { error } = await sb.from("review_completions").insert(row);
+      if (!error || error.code === "23505") markLocalToggleSynced(local);
+    }
+    for (const target of pendingUnchecks){
+      const { error } = await sb.from("review_completions").delete()
+        .eq("item_id", target.item_id)
+        .eq("cycle_number", target.cycle_number)
+        .eq("interval_index", target.interval_index);
+      if (!error) markLocalToggleSynced(target);
+    }
+  } catch (e) {
+    // 送れなかった分はpendingSyncのまま残し、次に開いたときに送り直す
+  } finally {
+    flushingLocalToggles = false;
+  }
 }
 function forgetLocalTogglesForItem(itemId){
   const state = loadLocalToggles();
@@ -894,6 +942,7 @@ async function loadData(){
   if (compRes.error) throw compRes.error;
   items = itemsRes.data || [];
   completions = compRes.data || [];
+  const dbCompletions = completions.slice();
   // 保存中のチェック（楽観的更新）を、再読み込みで消さない。
   // サーバーにまだ入っていない分は画面に残し、保存完了後に通常の読み込みで揃う。
   for (const pending of pendingCompletions.values()){
@@ -916,13 +965,15 @@ async function loadData(){
   for (const local of localToggles.checks){
     if (!completions.some((c) => completionKey(c) === completionKey(local))){
       const copy = Object.assign({}, local);
-      delete copy.ts;
+      delete copy.ts; delete copy.pendingSync;
       completions.push(copy);
     }
   }
   lastLoadAt = Date.now();
   initDoneBadgeAfterLoad();
   renderAll();
+  // プランナー側で保存が止まっていた完了／取り消しがあればDBへ送り直す
+  flushPendingLocalToggles(dbCompletions);
 }
 async function loadDataOrBanner(){
   const btn = $("refreshBtn");
@@ -985,7 +1036,7 @@ async function checkEntryInner(itemId, intervalIndex){
   };
   completions.push(completion);
   pendingCompletions.set(completion.id, completion);
-  rememberLocalCheck(completion);
+  rememberLocalCheck(completion, true);
   renderDue(); renderDoneToday();
   setTimeout(renderList, 0);
   // 遅れて完了したら、その場で（保存完了を待たずに）ずらすか聞く。
@@ -1006,6 +1057,7 @@ async function checkEntryInner(itemId, intervalIndex){
   }
   pendingCompletions.delete(completion.id);
   if (!error || error.code === "23505"){
+    markLocalToggleSynced(completion);
     // 23505 = 既に完了が記録済み（他端末・前回の保存が実は入っていた等）。
     // チェックを外さず、完了として扱って最新状態にも合わせる。
     if (error) loadDataOrBanner();
@@ -1031,12 +1083,18 @@ async function checkEntryInner(itemId, intervalIndex){
       completions = completions.filter((c) => !(c.item_id === completion.item_id
         && c.cycle_number === completion.cycle_number
         && c.interval_index === completion.interval_index));
-      rememberLocalUncheck(completion);
+      rememberLocalUncheck(completion, true);
       renderAll();
-      await sb.from("review_completions").delete()
+      const { error: undoError } = await sb.from("review_completions").delete()
         .eq("item_id", completion.item_id)
         .eq("cycle_number", completion.cycle_number)
         .eq("interval_index", completion.interval_index);
+      if (undoError){
+        rememberLocalCheck(completion, false);
+        showError("チェックの取り消しを保存できませんでした。元に戻しました。");
+      } else {
+        markLocalToggleSynced(completion);
+      }
       await loadDataOrBanner();
     });
     return;
@@ -1056,7 +1114,7 @@ async function uncheckCompletion(completionId){
   // チェック保存中／チェック直後の逆タップでは消さない（表示を元に戻す）
   if (pendingChecks.has(key) || isGhostToggle(key, "uncheck")){ renderAll(); return; }
   markRecentToggle(key, "uncheck");
-  rememberLocalUncheck(target);
+  rememberLocalUncheck(target, true);
   pendingUnchecks.add(completionId);
   completions = completions.filter((c) => c.id !== completionId);
   renderDue(); renderDoneToday();
@@ -1067,9 +1125,11 @@ async function uncheckCompletion(completionId){
     pendingUncheckPromises.delete(key);
     if (error){
       completions.push(target);
-      rememberLocalCheck(target);
+      rememberLocalCheck(target, false);
       renderAll();
       showError("チェックの取り消しを保存できませんでした。元に戻しました。");
+    } else {
+      markLocalToggleSynced(target);
     }
   })();
   pendingUncheckPromises.set(key, saving);
@@ -1557,7 +1617,7 @@ syncThemeBtn();
 $("refreshBtn").addEventListener("click", loadDataOrBanner);
 document.addEventListener("visibilitychange", () => {
   // iPhone/iPad 間を行き来したとき、開き直しで最新に合わせる
-  if (!document.hidden && currentUser && Date.now() - lastLoadAt > 60000){
+  if (!document.hidden && currentUser && Date.now() - lastLoadAt > 5000){
     loadDataOrBanner();
   }
 });
