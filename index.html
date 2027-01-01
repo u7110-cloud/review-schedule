@@ -227,7 +227,7 @@
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
 
-    <div class="app-version">バージョン v28（2026-12-31）</div>
+    <div class="app-version">バージョン v29（2027-01-01）</div>
 
     <button type="button" id="doneBadgeBanner" hidden>
       <span class="done-badge-count" id="doneBadgeBannerCount">0</span>
@@ -463,12 +463,12 @@ $("errorClose").addEventListener("click", () => {
 
 let undoAction = null;
 let undoTimer = null;
-function showUndoBar(msg, action){
+function showUndoBar(msg, action, durationMs){
   $("undoMsg").textContent = msg;
   $("undoBar").hidden = false;
   undoAction = action;
   clearTimeout(undoTimer);
-  undoTimer = setTimeout(hideUndoBar, 15000);
+  undoTimer = setTimeout(hideUndoBar, durationMs || 15000);
 }
 function hideUndoBar(){
   $("undoBar").hidden = true;
@@ -1510,6 +1510,9 @@ $("addForm").addEventListener("submit", async (ev) => {
   $("addMemo").value = "";
   $("addDate").value = todayYMD();
   renderAll();
+  // 追加できたことを下部バーで知らせる。「元に戻す」は今追加した科目の
+  // 取り消し（取り込みのundoと同じ形）で、削除ボタンの完全削除確認とは別。
+  showUndoBar("『" + title + "』を追加しました。", () => deleteItem(data.id), 10000);
 });
 
 /* ---------- 編集 ---------- */
