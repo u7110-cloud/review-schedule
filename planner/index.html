@@ -79,6 +79,9 @@
   .drag-handle.disabled{opacity:.25;cursor:default}
   .item-row.done .item-text{color:var(--sub);text-decoration:line-through}
   .item-meta{color:var(--sub);font-size:.82rem;margin-top:2px;word-break:break-word}
+  #missionList .item-note{color:var(--sub);font-size:.85rem;margin-top:3px;word-break:break-word;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  #missionList .item-note.expanded{-webkit-line-clamp:unset;overflow:visible}
+  #missionList .item-note::before{content:"📝 "}
   .item-tools{display:flex;gap:4px;flex:none;flex-wrap:wrap;justify-content:flex-end}
   .item-tools button{min-height:38px;padding:6px 9px;font-size:.85rem}
   .badge{font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;background:#fee2e2;color:var(--red);white-space:nowrap}
@@ -157,7 +160,7 @@
       <button type="button" class="small" id="refreshBtn">↻ 更新</button>
       <button type="button" class="small" id="logoutBtn">ログアウト</button>
     </header>
-    <div class="app-version">バージョン v31（2026-12-31）</div>
+    <div class="app-version">バージョン v32（2027-01-02）</div>
 
     <div class="datenav">
       <button type="button" id="prevDayBtn">← 前日</button>
@@ -342,6 +345,12 @@ let reviewItems = [], reviewCompletions = [], dismissals = [];
 let undoTimer = null, errorTimer = null;
 let noteDirty = false;
 let missionSearch = ""; // 日付を切り替えても保持する（過去日でも同じ言葉で探せるように）
+/* ミッションの補足。planner_missionsに補足用カラムが無いので、並び順（mission_order）と
+   同じく localStorage＋user_metadata.mission_notes に entryKey -> {t:本文, u:更新時刻} で持つ。
+   手動は "m:<id>"、復習は "r:<itemId>|<間隔番号>|<周回>" なので、移動・削除undoでも
+   同じミッションに付き続ける。空文字は削除済み（他端末の古い補足を復活させないための記録）。 */
+let missionNotes = loadMissionNotes();
+let missionNotesDirty = false; // オフライン等でまだuser_metadataへ送れていない分があるか
 const pendingDone = new Map(); // "table:id" -> {done} 保存中のチェック状態（再読み込みで消さない）
 const pendingReviewCompletions = new Map(); // temp.id -> 保存中の復習完了記録
 const pendingReviewUnchecks = new Set(); // 削除保存中の復習 completion.id
@@ -507,6 +516,7 @@ async function loadData(){
   renderAll();
   // 保存途中でアプリを切り替えて止まった完了／取り消しがあれば、ここで送り直す
   flushSharedToggles(dbReviewCompletions);
+  syncMissionNotes(); // オフライン中に書いた補足があれば送る
   return true;
 }
 async function loadDataOrBanner(){
@@ -588,10 +598,92 @@ function normalizeSearch(s){
 function missionSearchQuery(){
   return normalizeSearch(missionSearch);
 }
+function loadMissionNotes(){
+  try {
+    const v = JSON.parse(localStorage.getItem("plannerMissionNotes") || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch (e) { return {}; }
+}
+function noteForEntry(e){
+  const n = missionNotes[entryKey(e)];
+  return n && typeof n.t === "string" ? n.t : "";
+}
+function pruneMissionNotes(){
+  const cutoff = Date.now() - 90 * 24 * 3600 * 1000;
+  for (const k of Object.keys(missionNotes)){
+    const n = missionNotes[k];
+    if (!n || typeof n.t !== "string" || typeof n.u !== "number") delete missionNotes[k];
+    else if (!n.t && n.u < cutoff) delete missionNotes[k]; // 古い削除記録は捨てる
+  }
+  const keys = Object.keys(missionNotes);
+  if (keys.length > 600){ // user_metadataを膨らませないよう古い順に捨てる
+    keys.sort((a, b) => missionNotes[a].u - missionNotes[b].u);
+    for (const k of keys.slice(0, keys.length - 600)) delete missionNotes[k];
+  }
+}
+function persistMissionNotes(){
+  pruneMissionNotes();
+  try { localStorage.setItem("plannerMissionNotes", JSON.stringify(missionNotes)); } catch (e) {}
+  missionNotesDirty = true;
+  syncMissionNotes();
+}
+async function syncMissionNotes(){
+  if (!missionNotesDirty || !sb || !currentUser || !navigator.onLine) return;
+  const snapshot = JSON.stringify(missionNotes);
+  try {
+    const { error } = await sb.auth.updateUser({ data: { mission_notes: missionNotes } });
+    // 送信中に新しい編集が入っていたら、そちらは未送信のまま残す
+    if (!error && JSON.stringify(missionNotes) === snapshot) missionNotesDirty = false;
+  } catch (e) { /* オフライン等。次回オンライン／読み込み時に送り直す */ }
+}
+function setMissionNote(key, text){
+  missionNotes[key] = { t: String(text || "").slice(0, 500), u: Date.now() };
+  persistMissionNotes();
+}
+/* サーバー（user_metadata）と端末内の補足を、キーごとに新しい方で合わせる */
+function mergeMissionNotes(serverMap){
+  if (!serverMap || typeof serverMap !== "object" || Array.isArray(serverMap)) return;
+  let localNewer = false;
+  for (const k of Object.keys(serverMap)){
+    const sv = serverMap[k], lv = missionNotes[k];
+    if (!sv || typeof sv.t !== "string" || typeof sv.u !== "number") continue;
+    if (!lv || sv.u > lv.u) missionNotes[k] = { t: sv.t, u: sv.u };
+    else if (lv.u > sv.u) localNewer = true;
+  }
+  for (const k of Object.keys(missionNotes)){
+    if (!(k in serverMap)) localNewer = true;
+  }
+  pruneMissionNotes();
+  try { localStorage.setItem("plannerMissionNotes", JSON.stringify(missionNotes)); } catch (e) {}
+  if (localNewer){ missionNotesDirty = true; syncMissionNotes(); }
+}
+window.addEventListener("online", () => syncMissionNotes());
+async function editMissionNote(e){
+  const key = entryKey(e);
+  const before = noteForEntry(e);
+  const body =
+    '<p>「' + esc(entryName(e)) + '」の補足です。</p>' +
+    '<label class="field">補足<textarea id="missionNoteInput" maxlength="500" ' +
+      'placeholder="あとで見返すメモ（空にすると補足が消えます）">' + esc(before) + "</textarea></label>";
+  const p = openDialog("補足", body, "保存する");
+  setTimeout(() => { const i = $("missionNoteInput"); if (i) i.focus(); }, 50);
+  const ok = await p;
+  if (!ok) return;
+  const text = $("missionNoteInput").value.trim().slice(0, 500);
+  if (text === before) return;
+  setMissionNote(key, text);
+  renderMissions();
+  showUndoBar(text ? "補足を保存しました。" : "補足を消しました。", () => {
+    setMissionNote(key, before);
+    renderMissions();
+  });
+}
 function filterMissionEntries(entries, query){
   const q = normalizeSearch(query);
   if (!q) return entries.slice();
-  return entries.filter((e) => normalizeSearch(entryName(e)).includes(q));
+  return entries.filter((e) =>
+    normalizeSearch(entryName(e)).includes(q) ||
+    normalizeSearch(noteForEntry(e)).includes(q));
 }
 function loadMissionOrder(){
   try { return JSON.parse(localStorage.getItem("plannerMissionOrder") || "{}") || {}; }
@@ -664,9 +756,12 @@ function renderMissions(){
         dragHandle +
         '<input type="checkbox" data-mis-check="' + m.id + '"' + (m.done ? " checked" : "") +
           ' aria-label="完了にする">' +
-        '<div class="item-main"><div class="item-text">' + esc(m.text) + "</div></div>" +
+        '<div class="item-main"><div class="item-text">' + esc(m.text) + "</div>" +
+          (noteForEntry(e) ? '<div class="item-note" title="タップで全文表示">' + esc(noteForEntry(e)) + "</div>" : "") +
+        "</div>" +
         '<div class="item-tools">' +
           '<button type="button" data-mis-edit="' + m.id + '">編集</button>' +
+          '<button type="button" data-entry-note="' + entryKey(e) + '">補足</button>' +
           '<button type="button" data-mis-move="' + m.id + '">移動</button>' +
           '<button type="button" class="danger" data-mis-del="' + m.id + '" aria-label="削除">×</button>' +
         "</div></div>";
@@ -682,8 +777,11 @@ function renderMissions(){
       '<div class="item-main"><div class="item-text">' + esc(e.item.title) + " 復習 " +
         '<span class="badge review">復習スケジュール</span>' +
         (!e.done && e.late > 0 ? ' <span class="badge overdue">' + e.late + "日遅れ</span>" : "") +
-      '</div><div class="item-meta">' + esc(meta) + "</div></div>" +
+      '</div><div class="item-meta">' + esc(meta) + "</div>" +
+        (noteForEntry(e) ? '<div class="item-note" title="タップで全文表示">' + esc(noteForEntry(e)) + "</div>" : "") +
+      "</div>" +
       '<div class="item-tools">' +
+        '<button type="button" data-entry-note="' + entryKey(e) + '">補足</button>' +
         '<button type="button" class="danger" data-rev-dismiss="' + key +
           '" aria-label="この日だけ非表示">×</button>' +
       "</div></div>";
@@ -720,8 +818,17 @@ function renderMissions(){
   $("missionList").querySelectorAll("[data-rev-dismiss]").forEach((b) => {
     b.onclick = () => dismissReview(findReview(b.dataset.revDismiss));
   });
+  $("missionList").querySelectorAll("[data-entry-note]").forEach((b) => {
+    b.onclick = () => {
+      const e = orderedAll.find((x) => entryKey(x) === b.dataset.entryNote);
+      if (e) editMissionNote(e);
+    };
+  });
   $("missionList").querySelectorAll(".item-text").forEach((t) => {
     t.title = "タップで全文表示";
+    t.onclick = () => t.classList.toggle("expanded");
+  });
+  $("missionList").querySelectorAll(".item-note").forEach((t) => {
     t.onclick = () => t.classList.toggle("expanded");
   });
   attachMissionDrag();
@@ -1801,6 +1908,7 @@ async function applySession(session){
   if (savedOrder && typeof savedOrder === "object"){
     try { localStorage.setItem("plannerMissionOrder", JSON.stringify(savedOrder)); } catch (e) {}
   }
+  mergeMissionNotes(user.user_metadata && user.user_metadata.mission_notes);
   showView("app");
   syncThemeBtn();
   renderAll();
